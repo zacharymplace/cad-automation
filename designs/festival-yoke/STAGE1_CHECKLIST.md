@@ -1,6 +1,6 @@
 # Stage 1 checklist: the fit pack (size M)
 
-Print this and tick it off. It covers Stage 0 (printer check) and Stage 1 (the fit pack) of `PRINT_PLAN.md`. Nothing here involves a battery, and nothing is worn. About 88 g of filament and 9-10 hours of printing, most of it the two TPU pieces.
+Print this and tick it off. It covers Stage 0 (printer check) and Stage 1 (the fit pack) of `PRINT_PLAN.md`. Nothing here involves a battery, and nothing is worn. About 104 g of filament and 7.2 hours of printing on a Bambu Lab A1, most of it the two TPU pieces (Bambu Studio's estimate, supports included).
 
 **What Stage 1 answers**
 1. Does a flat TPU sheet bend into the collar cone and hold it, once rigid parts are glued on?
@@ -19,7 +19,7 @@ If 1 or 3 fails, stop and tell me before printing more.
 - [ ] 1 kg TPU 95A, 1 kg PETG, and a small amount of natural (clear) PETG.
 - [ ] Flexible adhesive for PETG to TPU (flexible cyanoacrylate or an MS polymer), isopropyl alcohol, 400-grit sandpaper, nitrile gloves, eye protection.
 - [ ] Digital calipers, a spring scale reading to at least 10 kg (about 100 N), a flat piece of glass or a steel rule, a feeler gauge or paper strips (0.1-0.3 mm).
-- [ ] Make a fresh set of STL files (the old `out/M/` folder still holds files from earlier designs, such as `hoop_rail_*.stl` and `yoke_*.stl`: **do not print those**). Run these three, one at a time, from the project folder:
+- [ ] Make a fresh set of STL files (the old `out/M/` folder still holds files that are not for printing, such as the `yoke_*.stl` reference shapes; the old rail files are moved to `out/M/_superseded/`: **do not print those**). Run these three, one at a time, from the project folder:
 
 ```bash
 uv run --no-project --with cadquery python flatpack.py
@@ -34,6 +34,13 @@ uv run --no-project --with cadquery python power.py
 ```
 
 - [ ] The files you need now exist in `out/M/`: `flat_skin_fr.stl`, `flat_skin_br.stl`, `hoop_lip_right.stl`, `hoop_bar_cup.stl`, `module_clip_coupon.stl`, `diffuser_fitted_fr.stl`.
+- [ ] On a Bambu Lab printer, make the three ready-to-print files (oriented, supported and sliced for an A1 with a 0.4 mm nozzle on the textured PEI plate; see the top of the script for other printers):
+
+```bash
+uv run --no-project --with trimesh --with numpy --with scipy --with networkx python stage1_bambu.py
+```
+
+- [ ] They exist in `out/M/stage1/`: `stage1_A_tpu_skins.gcode.3mf` (both skin pieces, one plate), `stage1_B_petg_parts.gcode.3mf` (lip, bar and clip, one plate) and `stage1_C_clear_cover.gcode.3mf` (the cover). Open each in Bambu Studio, check the preview, set the filament slot to the spool you loaded, and send it. They use Bambu's generic TPU and PETG profiles: if your Stage 0 settings differ, change them in Bambu Studio and re-slice. Oriented STLs for other slicers are in `out/M/stage1/oriented/`.
 
 ## 1. Stage 0: printer and material check (an afternoon)
 
@@ -53,13 +60,17 @@ Use the slicer table in `PRINT_PLAN.md` as a starting point. Look at every part 
 | 1 | `flat_skin_fr.stl` | TPU 95A | flat, face up | none | 28 g | 3.5 h | [ ] |
 | 2 | `flat_skin_br.stl` | TPU 95A | flat, face up | none | 31 g | 3.9 h | [ ] |
 | 3 | `hoop_lip_right.stl` | PETG | upside down (lip top on the bed) | only where the slicer shows the groove overhang | 5 g | 0.3 h | [ ] |
-| 4 | `hoop_bar_cup.stl` | PETG | upside down (cap on the bed) | none | 6 g | 0.4 h | [ ] |
+| 4 | `hoop_bar_cup.stl` | PETG | upside down (cap on the bed) | **tree supports under the flange** (it hangs out past the bar on both sides; the supports touch only the flange's top, so the glue face prints clean), 5 mm brim for the narrow cap | 7 g | 0.6 h | [ ] |
 | 5 | `module_clip_coupon.stl` | PETG | flat, as the slicer drops it | none or light | 10 g | 0.6 h | [ ] |
-| 6 | `diffuser_fitted_fr.stl` | natural PETG | as designed | light tree supports, 0.2 mm top gap | 7 g | 0.5 h | [ ] |
+| 6 | `diffuser_fitted_fr.stl` | natural PETG | as designed | tree supports underneath, 0.2 mm top gap | 12 g | 0.9 h | [ ] |
+
+On the A1 the skins print together in one 4.5 h job, and parts 3 to 5 in one 1.8 h job.
 
 Print settings: TPU 5 walls, no infill needed (the 2 mm skin is walls only), 20-30 mm/s. PETG parts 3 walls, 20% gyroid. Cover 100% infill, 100% cooling.
 
 Print order: PETG parts first (3-6), so you can test the bar and clip while the TPU prints.
+
+- [ ] After the bar prints, break the supports off the flange's top and check the flange's glue face (the side that was on top) is smooth and flat. The two barbed pegs on that face must be whole.
 
 After each print:
 - [ ] Weigh it and note the mass: skin fr ____ g, skin br ____ g, lip ____ g, bar ____ g, clip ____ g, cover ____ g.

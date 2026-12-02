@@ -1,2 +1,5 @@
 out/**/*.stl
 __pycache__/
+out/**/*.3mf
+out/**/*.gcode
+out/**/stage1/logs/

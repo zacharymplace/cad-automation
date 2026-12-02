@@ -336,7 +336,8 @@ def _sector(a0: float, a1: float) -> cq.Workplane:
 
 def hoop_segments() -> dict[str, cq.Workplane]:
     """The rigid parts glued to the flat skin: lip segments and one straight docking bar per module in the active kit.
-    All print upside down (bar cap or lip top on the bed) without supports. Their bases are cut to the skin surface."""
+    All print upside down (bar cap or lip top on the bed). The lips need a little support under the groove and the bars need
+    supports under the flange, which overhangs the bar on both sides. Their bases are cut to the skin surface."""
     G = build.G
     zl = build.surface(build.LIP_U)[2]
     lip = build.ring(build.LIP_U, G["lip_width"] / 2, G["lip_width"] / 2, zl - 8, 8 + G["lip_height"])
