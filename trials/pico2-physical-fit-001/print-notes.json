@@ -1,0 +1,4 @@
+{
+  "have": ["A Raspberry Pi Pico 2 and its OLED display module", "The USB cable it will run on", "Calipers"],
+  "watch": ["These are the evidence package's frozen parts (2026-07-31), an older revision than the catalog's pico2 enclosure fit."]
+}
