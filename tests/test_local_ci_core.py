@@ -25,7 +25,15 @@ def test_core_gate_cwd_failure_and_integrity(tmp_path, monkeypatch, core_code):
         result = []
         for name, command in original_gates(python):
             if name == "core-tests":
-                assert command == [sys.executable, "-m", "pytest", "tests", "-q"]
+                assert command == [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "tests",
+                    "-q",
+                    "-n",
+                    "auto",
+                ]
             script = "from pathlib import Path; print(Path.cwd())"
             if name == "catalog":
                 script = 'print(\'{"status":"PASS","design_count":1}\')'
@@ -47,6 +55,7 @@ def test_core_gate_cwd_failure_and_integrity(tmp_path, monkeypatch, core_code):
     assert [g["name"] for g in receipt["gates"]] == [
         "format",
         "lint",
+        "boundary",
         "core-tests",
         "tests",
         "viewer",
@@ -58,9 +67,9 @@ def test_core_gate_cwd_failure_and_integrity(tmp_path, monkeypatch, core_code):
         assert Path(gate["working_directory"]) == expected
         if gate["name"] != "catalog":
             assert (folder / gate["stdout"]).read_text().strip() == str(expected)
-    assert receipt["gates"][2]["returncode"] == core_code
+    assert receipt["gates"][3]["returncode"] == core_code
     assert receipt["gates"][-1]["status"] == "PASS"
-    assert verify(folder)["file_count"] == 14
+    assert verify(folder)["file_count"] == 16
     assert verify(folder)["status"] == "PASS"
     (folder / "core-tests.stdout.log").write_text("changed")
     assert verify(folder)["status"] == "FAIL"

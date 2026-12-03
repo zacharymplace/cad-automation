@@ -394,7 +394,7 @@ def main():
     need = max(max(s.val().BoundingBox().xlen, s.val().BoundingBox().ylen) for s in list(q.values()) + [quarter(dif, sx, sy) for sx, sy in QUARTERS.values()])
     print(f"\nSmallest square bed that fits every part: {need:.0f} mm (configured {min(bed[:2])} mm)")
     print(f"Total solid-plastic upper bound: {total:.0f} g (skin is thin, real print is lighter)")
-    print(f"Joint check: part-to-part overlap {overlap:.2f} mm3 (want 0), clearance gaps {missing:.0f} mm3, loose crumbs: {loose or "none"}")
+    print(f"Joint check: part-to-part overlap {overlap:.2f} mm3 (want 0), clearance gaps {missing:.0f} mm3, loose crumbs: {loose or 'none'}")
     channel = led_channel()
     print(f"LED channel between rail and lip: {channel:.1f} mm wide at its narrowest, takes a strip up to {strip_width():.0f} mm wide"
           + ("" if strip_width() >= 8 else "  <- narrower than the usual 8 mm strip: buy a thinner one"))

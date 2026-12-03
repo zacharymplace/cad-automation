@@ -21,8 +21,18 @@ def main():
     if result.returncode:
         return result.returncode
     result = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", "discover", "-s", str(root),
-         "-p", "test_discover.py"], check=False
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            str(root),
+            "-p",
+            "test_discover.py",
+        ],
+        check=False,
     )
     if result.returncode:
         return result.returncode

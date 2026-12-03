@@ -22,10 +22,13 @@ def font_css():
     # Embedded as data: URIs so each page stays a single file that makes no requests.
     rules = []
     for family, weight, filename in FONT_FACES:
-        data = base64.b64encode((root / "fonts" / filename).read_bytes()).decode("ascii")
+        data = base64.b64encode((root / "fonts" / filename).read_bytes()).decode(
+            "ascii"
+        )
         rules.append(
-            f'@font-face{{font-family:"{family}";font-style:normal;font-weight:{weight};'
-            f'font-display:swap;src:url(data:font/woff2;base64,{data}) format("woff2")}}'
+            f'@font-face{{font-family:"{family}";font-style:normal;'
+            f"font-weight:{weight};font-display:swap;"
+            f'src:url(data:font/woff2;base64,{data}) format("woff2")}}'
         )
     return "\n".join(rules)
 
@@ -47,8 +50,9 @@ for name in ("index", "history"):
         if token in html:
             text = font_css() if marker == "FONTS" else (root / filename).read_text()
             if marker == "HOUSE":
-                # Pages ship with a no-network CSP: the faces are embedded above as data: URIs, so drop the
-                # tokens' @import and relative @font-face rules (a duplicate face that fails to load would win).
+                # Pages ship with a no-network CSP: the faces are embedded above as
+                # data: URIs, so drop the tokens' @import and relative @font-face
+                # rules (a duplicate face that fails to load would win).
                 text = "\n".join(
                     line
                     for line in text.splitlines()

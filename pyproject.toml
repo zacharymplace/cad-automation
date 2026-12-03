@@ -31,6 +31,9 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 88
 target-version = "py311"
+# designs/ holds standalone design scripts run with their own tooling (uv run), and
+# evidence/ is frozen, hash-bound verification output: neither is package code.
+extend-exclude = ["designs", "evidence"]
 
 [tool.ruff.lint]
 select = [

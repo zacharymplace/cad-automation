@@ -11,11 +11,18 @@ editable from its Git checkout. The runner discovers the core actually imported 
 this Python interpreter, rather than assuming the adjacent folder is in use.
 No dependencies are installed and no network or Git write operations are performed.
 
-The gates run sequentially: automation formatting, lint, full core tests, full
-automation tests, viewer verification, then the example catalog and its committed
-policy using the Prusa profile. The required `core-tests` gate uses the runner's
-Python interpreter and runs `python -m pytest tests -q` in the detected core
-checkout. All other gates run in the automation checkout. Each gate records its
+The gates run sequentially: formatting and lint over the whole automation
+repository (Ruff skips `designs/` and `evidence/`), the package boundary
+(`python -m zcad.package_boundary`: a `file://` core reference, zcad-core 0.10.0 or
+later, and no `zcad` import inside the core), full core tests, full automation
+tests, viewer verification, then the example catalog with its committed policy and
+the export catalog, both using the Prusa profile. Install the environment with
+`scripts/bootstrap-dev.sh`, which pins it to zcad-core's `constraints.txt`; the
+core's dependency-lock tests fail in an unpinned environment.
+`scripts/ci-local.sh` runs this same runner and passes its arguments through. The required `core-tests` gate uses the runner's
+Python interpreter and runs `python -m pytest tests -q -n auto` in the detected core
+checkout, in parallel with pytest-xdist from zcad-core's dev extra (run serially,
+the suite takes most of an hour). All other gates run in the automation checkout. Each gate records its
 absolute `working_directory` in the receipt. The existing environment must provide
 the test dependencies for both repositories; the runner installs nothing.
 Ordinary gate failures
@@ -47,7 +54,7 @@ entry only displays instructions; local validation does not depend on Actions.
 New finalized receipts include `artifact_integrity`: SHA-256 and byte size for
 each gate's stdout and stderr, including `catalog.json`. Receipt fields
 are retained; core tests add `core-tests.stdout.log` and `core-tests.stderr.log`
-to the binding (12 artifacts for a completed six-gate run). Older receipts remain
+to the binding (16 artifacts for a completed eight-gate run). Older receipts remain
 verifiable with their original inventory. Existing receipt fields
 and schema version remain unchanged for viewer compatibility. Hashing failure
 makes the run ERROR (exit 2). Checkpoints are not finalized evidence.

@@ -12,10 +12,19 @@ Code-driven parametric CAD built with Python and CadQuery.
 
 ## Setup
 
+Clone [zcad-core](https://github.com/zacharymplace/zcad-core) beside this repository
+(`dev/zcad-core` next to `dev/cad-automation`), then:
+
 ```bash
+./scripts/bootstrap-dev.sh
 source .venv/bin/activate
-pip install -e ".[dev]"
 ```
+
+The script makes `.venv` if it is missing (with uv when it is installed, otherwise
+`python3 -m venv`) and installs zcad-core and this package, both editable, at the
+versions pinned in zcad-core's `constraints.txt`. See
+[docs/architecture.md](docs/architecture.md) for why zcad-core comes from a local
+checkout.
 
 ## Generate a design
 
@@ -25,11 +34,25 @@ zcad designs/example-tray.json
 
 ## Validate
 
+Quick checks while working:
+
 ```bash
 ruff check .
 ruff format --check .
 pytest
 ```
+
+Ruff skips `designs/` (standalone design scripts) and `evidence/` (frozen,
+hash-bound output). The full local gate, which also runs zcad-core's tests, the
+package-boundary check, the viewer and both validation catalogs, takes about 40
+minutes and writes a receipt outside the repository:
+
+```bash
+.venv/bin/python -m zcad.local_ci --output-parent ~/Downloads/zcad-ci-reports
+```
+
+See [designs/local-ci.md](designs/local-ci.md). GitHub only stores the source;
+nothing runs there.
 
 ## Outputs
 

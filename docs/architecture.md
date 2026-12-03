@@ -57,4 +57,4 @@ A different core checkout may be selected with:
 ZCAD_CORE_ROOT=/path/to/zcad-core ./scripts/bootstrap-dev.sh
 ```
 
-Until `zcad-core` is published or assigned a Git remote, a fresh environment must install the local core checkout before installing `cad-automation`.
+`zcad-core` is on GitHub (https://github.com/zacharymplace/zcad-core) but on no package index. A fresh machine clones it beside this repository and runs the bootstrap script, which installs both checkouts editable against zcad-core's `constraints.txt`. A Git URL dependency would install a second, non-editable copy of the core over the checkout being developed, so the `file://` reference stays. `python -m zcad.package_boundary` (a local CI gate) checks the reference, the core's minimum version, and that the core never imports `zcad`.

@@ -14,14 +14,22 @@ class DiscoveryTests(unittest.TestCase):
             repo.mkdir()
 
             def git(*args):
-                return subprocess.run(["git", "-C", str(repo), *args], check=True,
-                                      capture_output=True)
+                return subprocess.run(
+                    ["git", "-C", str(repo), *args], check=True, capture_output=True
+                )
 
             git("init")
             (repo / "file").write_text("initial")
             git("add", "file")
-            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                "commit", "-m", "fixture")
+            git(
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-m",
+                "fixture",
+            )
             index = repo / ".git/index"
             before = (index.read_bytes(), index.stat().st_mtime_ns)
             row = discover(root)["repositories"][0]

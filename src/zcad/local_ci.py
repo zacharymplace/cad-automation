@@ -45,9 +45,12 @@ def repositories():
 
 def gates(python):
     return [
-        ("format", [python, "-m", "ruff", "format", "--check", "src", "tests"]),
-        ("lint", [python, "-m", "ruff", "check", "src", "tests"]),
-        ("core-tests", [python, "-m", "pytest", "tests", "-q"]),
+        ("format", [python, "-m", "ruff", "format", "--check", "."]),
+        ("lint", [python, "-m", "ruff", "check", "."]),
+        ("boundary", [python, "-m", "zcad.package_boundary"]),
+        # zcad-core's suite is written for pytest-xdist (in its dev extra) and
+        # takes most of an hour run serially, past the per-gate timeout.
+        ("core-tests", [python, "-m", "pytest", "tests", "-q", "-n", "auto"]),
         ("tests", [python, "-m", "pytest", "tests", "-q"]),
         ("viewer", [python, "tools/validation-desk/verify.py"]),
         (
