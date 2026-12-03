@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Festival Yoke reservations</title>
+<meta name="description" content="A shoulder collar that holds your things below shoulder height, so nobody behind you loses the view. Prototype stage: reserve one with a refundable deposit.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600&family=Archivo+Black&family=Barlow+Condensed:wght@600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, but honest: a show flyer for a thing that does not exist yet
+   IDEA tear-off gig flyer stapled to a pole: poster statement, liner-note facts, perforated stubs to tear off
+   PICTURE side view of a crowd facing a stage; the wearer's collar sits on the shoulder line, the sightline behind clears it
+   COLOUR newsprint ground, black ink, one red spot pass; halftone on the silhouettes
+   TYPE Archivo Black display, Barlow Condensed for buttons and heads, Space Mono for data, Archivo for prose
+   LAYOUT statement across the top, crowd band full width under it; facts and kits in two columns; stubs strip at the foot; stacks under 600px */
+:root{--paper:#F1EFE8;--paper-2:#E4E0D5;--paper-3:#D6D1C2;--ink:#12110F;--ink-2:#403C35;--ink-muted:#6E675E;--rule:#B9B2A3;--rule-strong:#12110F;--spot:#D63418;--spot-text:#C02E14;--on-spot:#FFFFFF;--spot-tint:#F6DDD6;--dot:rgba(18,17,15,.055);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--paper:#0C0C0B;--paper-2:#161614;--paper-3:#20201D;--ink:#EFEBE1;--ink-2:#B4AEA2;--ink-muted:#8F897E;--rule:#33322D;--rule-strong:#EFEBE1;--spot:#FF5A36;--spot-text:#FF6A48;--on-spot:#0C0C0B;--spot-tint:#2A1108;--dot:rgba(239,235,225,.05);color-scheme:dark}}
+:root[data-theme=dark]{--paper:#0C0C0B;--paper-2:#161614;--paper-3:#20201D;--ink:#EFEBE1;--ink-2:#B4AEA2;--ink-muted:#8F897E;--rule:#33322D;--rule-strong:#EFEBE1;--spot:#FF5A36;--spot-text:#FF6A48;--on-spot:#0C0C0B;--spot-tint:#2A1108;--dot:rgba(239,235,225,.05);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--paper);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:4px 4px;color:var(--ink);font:16px/1.6 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+a{color:inherit}
+img,svg{max-width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.mono{font-family:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+.cond{font-family:"Barlow Condensed","Oswald","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.disp{font-family:"Archivo Black",Impact,"Haettenschweiler","Arial Black",sans-serif;text-transform:uppercase;line-height:.92;letter-spacing:-.02em;font-weight:400}
+.notice{background:var(--spot);color:var(--on-spot);padding:10px max(4vw,16px);font:14px/1.45 "Space Mono",ui-monospace,Menlo,monospace}
+.notice[hidden]{display:none}
+.notice code{font:inherit;font-weight:700}
+header.top{border-bottom:2px solid var(--rule-strong)}
+.catline{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding-block:14px;font-size:13px;color:var(--ink-2)}
+.catline nav{display:flex;flex-wrap:wrap;gap:4px 18px}
+.catline nav a{text-decoration:none;border-bottom:1.5px solid transparent;padding:6px 0}
+.catline nav a:hover,.catline nav a:focus-visible{border-bottom-color:var(--spot)}
+.poster{container-type:inline-size;padding-top:clamp(20px,3vw,40px);padding-bottom:8px}
+.poster h1{font-size:clamp(40px,8.3cqi,128px);margin:0}
+.poster h1 span{display:block;white-space:nowrap}
+@media (max-width:600px){.poster h1{font-size:clamp(36px,14.5cqi,72px)}.poster h1 span{white-space:normal}}
+.poster h1 .red{color:var(--spot-text)}
+.lede{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px 48px;align-items:end;padding:22px 0 24px}
+.lede p{margin:0;font-size:18px;max-width:58ch}
+.lede .flat{font-weight:600}
+.prices{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+.price{border:2px solid var(--rule-strong);padding:10px 14px;background:var(--paper);text-decoration:none;display:grid;gap:2px;min-width:9.5em}
+.price b{font-family:"Archivo Black",Impact,"Arial Black",sans-serif;font-weight:400;font-size:30px;line-height:1;white-space:nowrap}
+.price span{font-size:12px;color:var(--ink-2)}
+.price:hover,.price:focus-visible{background:var(--spot-tint)}
+.crowd{border-top:2px solid var(--rule-strong);border-bottom:2px solid var(--rule-strong);background:#1B1714}
+.fig{position:relative;height:clamp(260px,36vw,440px);overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.crowd figcaption{background:var(--paper);border-top:2px solid var(--rule-strong);padding:10px max(4vw,16px);font:13px/1.5 "Space Mono",ui-monospace,Menlo,monospace;color:var(--ink-2)}
+.crowd figcaption b{color:var(--spot-text)}
+.perf{height:0;border-top:3px dotted var(--spot);margin:0}
+section.band{padding:clamp(32px,4.5vw,64px) 0}
+section.band+section.band{border-top:2px solid var(--rule-strong)}
+h2{font-size:clamp(30px,4.2vw,48px);margin:0 0 6px}
+h3{margin:0;font-size:20px}
+.sub{color:var(--ink-2);margin:0 0 24px;max-width:62ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px 56px}
+dl.facts{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);border-top:1.5px solid var(--rule-strong)}
+dl.facts dt,dl.facts dd{margin:0;padding:10px 0;border-bottom:1px solid var(--rule)}
+dl.facts dt{font:700 12px/1.5 "Space Mono",ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.04em;padding-right:20px;color:var(--ink-2);padding-top:13px}
+.plan{border:2px solid var(--rule-strong);background:var(--paper);padding:12px}
+.plan svg{display:block;width:100%;height:auto}
+.plan text{font-family:"Space Mono",ui-monospace,Menlo,monospace;font-size:11px;fill:var(--ink)}
+.plan figcaption{font:12px/1.5 "Space Mono",ui-monospace,Menlo,monospace;color:var(--ink-2);padding-top:8px;border-top:1px solid var(--rule)}
+.sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.side{border:2px solid var(--rule-strong);background:var(--paper);display:flex;flex-direction:column}
+.side.b{border-style:solid;box-shadow:inset 0 0 0 4px var(--paper),inset 0 0 0 5.5px var(--spot)}
+.side header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:14px 18px;border-bottom:1.5px solid var(--rule-strong)}
+.side header .disp{font-size:36px}
+.side header .cost{font-family:"Archivo Black",Impact,"Arial Black",sans-serif;font-size:34px;white-space:nowrap}
+.side ol{list-style:none;margin:0;padding:6px 18px 10px;counter-reset:t}
+.side li{display:grid;grid-template-columns:2.6em minmax(0,1fr);padding:8px 0;border-bottom:1px dashed var(--rule)}
+.side li:last-child{border-bottom:0}
+.side li::before{font:700 13px/1.6 "Space Mono",ui-monospace,Menlo,monospace;color:var(--spot-text)}
+.side.a li::before{counter-increment:t;content:"A" counter(t)}
+.side.b li::before{counter-increment:t;content:"B" counter(t)}
+.side .est{margin:auto 18px 0;padding:10px 0;border-top:1.5px solid var(--rule-strong);font:12px/1.5 "Space Mono",ui-monospace,Menlo,monospace;color:var(--ink-2)}
+.side .go{margin:0 18px 18px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border:2px solid var(--rule-strong);background:var(--ink);color:var(--paper);text-decoration:none;font-family:"Barlow Condensed","Oswald","Arial Narrow",sans-serif;font-weight:700;font-size:19px;letter-spacing:.06em;text-transform:uppercase;text-align:center}
+.btn:hover,.btn:focus-visible{background:var(--spot);border-color:var(--spot);color:var(--on-spot)}
+.btn.off{background:transparent;color:var(--ink-muted);border-style:dashed;cursor:not-allowed}
+a:focus-visible,.btn:focus-visible{outline:3px solid var(--spot);outline-offset:3px}
+.bench{margin-top:28px;border-top:1.5px solid var(--rule-strong);padding-top:16px}
+.bench ul{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:0 28px}
+.bench li{padding:8px 0;border-bottom:1px dotted var(--rule)}
+.bench li b{font-weight:600}
+.deal{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px 56px;align-items:start}
+.grid25{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;max-width:460px;margin:8px 0 10px}
+.grid25 i{aspect-ratio:1;border:2px dashed var(--rule-strong);display:block}
+.grid25 i.on{background:var(--spot);border:2px solid var(--spot)}
+.count{font:700 14px/1.5 "Space Mono",ui-monospace,Menlo,monospace}
+.terms{counter-reset:n;list-style:none;margin:0;padding:0;border-top:1.5px solid var(--rule-strong)}
+.terms li{display:grid;grid-template-columns:2.4em minmax(0,1fr);padding:11px 0;border-bottom:1px solid var(--rule)}
+.terms li::before{counter-increment:n;content:counter(n);font:700 13px/1.65 "Space Mono",ui-monospace,Menlo,monospace;color:var(--spot-text)}
+.road{list-style:none;margin:0;padding:0}
+.road li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.road .st{font:700 12px/1.6 "Space Mono",ui-monospace,Menlo,monospace;text-transform:uppercase;align-self:start;padding:2px 6px;text-align:center}
+.road .done .st{border:2px solid var(--rule-strong)}
+.road .now .st{border:2px solid var(--spot);color:var(--spot-text)}
+.road .next .st{border:2px dashed var(--rule-strong);color:var(--ink-2)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font:14px/1.5 "Space Mono",ui-monospace,Menlo,monospace}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:700;font-size:12px;text-transform:uppercase;border-bottom:1.5px solid var(--rule-strong);color:var(--ink-2)}
+td:first-child{font-weight:700}
+details{border-bottom:1px solid var(--rule)}
+details:first-of-type{border-top:1.5px solid var(--rule-strong)}
+summary{cursor:pointer;padding:14px 0;font-weight:600;list-style-position:outside;min-height:44px}
+details p{margin:0 0 16px;max-width:66ch;color:var(--ink-2)}
+.stubs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:3px dotted var(--spot)}
+.stub{padding:22px 20px 26px;border-right:3px dotted var(--spot);display:grid;gap:10px;align-content:start}
+.stub:last-child{border-right:0}
+.stub .mono{font-size:12px;color:var(--ink-2)}
+.stub .disp{font-size:26px}
+footer{border-top:2px solid var(--rule-strong);padding:20px 0 32px;font:13px/1.6 "Space Mono",ui-monospace,Menlo,monospace;color:var(--ink-2)}
+footer p{margin:4px 0;max-width:90ch}
+@media (max-width:900px){.lede,.two,.deal{grid-template-columns:minmax(0,1fr)}.prices{justify-content:flex-start}}
+@media (max-width:640px){.sides,.stubs{grid-template-columns:minmax(0,1fr)}.stub{border-right:0;border-bottom:3px dotted var(--spot)}.stub:last-child{border-bottom:0}.grid25{grid-template-columns:repeat(5,minmax(0,1fr));max-width:260px}.road li{grid-template-columns:minmax(0,1fr);gap:6px}.road .st{justify-self:start}dl.facts{grid-template-columns:minmax(0,1fr)}dl.facts dt{border-bottom:0;padding-bottom:0}.side header .disp{font-size:30px}}
+@media (prefers-reduced-motion:no-preference){#beam{animation:beam 5s ease-in-out infinite alternate}@keyframes beam{from{opacity:.05}to{opacity:.16}}}
+</style>
+</head>
+<body>
+<div class="notice" id="setup" hidden></div>
+
+<header class="top">
+  <div class="wrap catline mono">
+    <span id="cat">FY-001 · festival yoke · prototype · 2 kits · 5 sizes</span>
+    <nav aria-label="Sections"><a href="#kits">Kits</a><a href="#deal">How reserving works</a><a href="#status">Where it stands</a><a href="#fit">Sizes</a><a href="#questions">Questions</a></nav>
+  </div>
+</header>
+
+<main>
+<div class="wrap poster">
+  <h1 class="disp"><span>Nothing above</span><span class="red">your shoulders.</span></h1>
+  <div class="lede">
+    <p>A light collar that rests on your shoulders and holds your stuff there: a glow strip, and soon a cup, your phone, ear defenders, a fan. It never rises above shoulder height, so the person behind you keeps the stage. <span class="flat">You came to see the band. So did they.</span></p>
+    <div class="prices" aria-label="Prices">
+      <a class="price" href="#kits"><span class="mono">Side A · Core</span><b id="p-core">$199</b><span>the collar</span></a>
+      <a class="price" href="#kits"><span class="mono">Side B · Glow</span><b id="p-glow">$299</b><span>collar + light</span></a>
+    </div>
+  </div>
+</div>
+
+<figure class="crowd" style="margin:0">
+  <div class="fig" id="crowd" role="img" aria-label="A crowd seen from behind, facing a lit stage. The person in the middle wears the collar: a red band on their shoulders with a small battery pod at the back. A dashed line marks their shoulder line; nothing on the collar rises above it, so the gaps beside their head stay open for the people behind."></div>
+  <figcaption>From behind, at a show. <b>Red:</b> the collar and its battery pod, sitting on the shoulder line. The gaps beside the wearer's head, where the people behind look through, stay open.</figcaption>
+</figure>
+
+<section class="band" id="what">
+  <div class="wrap two">
+    <div>
+      <h2 class="disp">The collar</h2>
+      <p class="sub">An open ring of flexible plastic shaped to the slope of your shoulders, with foam pads underneath. Parts slide onto it from the side.</p>
+      <dl class="facts">
+        <dt>Putting it on</dt><dd>No clasp. Spread the open front a few centimetres, slip it over your head, let it settle. One hand is enough.</dd>
+        <dt>Weight</dt><dd>About 100 g for the Core collar in size M, about 270 g for Glow with its battery and light strip. Estimated from the design.</dd>
+        <dt>Material</dt><dd>Flexible TPU skin, rigid PETG trim, stick-on foam pads.</dd>
+        <dt>Light</dt><dd>Glow only. A diffused strip round the outer edge, steady or a slow fade. It never flashes or strobes. Charges over USB-C.</dd>
+        <dt>Fit</dt><dd>Five sizes from four body measurements and your head size. A tape measure and two minutes.</dd>
+        <dt>Status</dt><dd>Designed and checked on paper. The first test print is happening now. Nobody has worn one yet.</dd>
+      </dl>
+    </div>
+    <figure class="plan" style="margin:0">
+      <svg viewBox="-250 -185 500 390" role="img" aria-labelledby="plan-t">
+        <title id="plan-t">Top view of the size M collar: an open ring 380 mm wide and 260 mm front to back, with a 70 mm gap at the front and four foam pads underneath.</title>
+        <defs><pattern id="ht" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.1" fill="var(--ink)" opacity=".28"/></pattern></defs>
+        <path d="M35 127.8 A190 130 0 1 0 -35 127.8 L-35 69.4 A94.5 85.5 0 1 1 35 69.4 Z" transform="translate(0 -6)" fill="var(--paper-2)" stroke="var(--ink)" stroke-width="2"/>
+        <path d="M35 127.8 A190 130 0 1 0 -35 127.8 L-35 69.4 A94.5 85.5 0 1 1 35 69.4 Z" transform="translate(0 -6)" fill="url(#ht)"/>
+        <ellipse cx="0" cy="-6" rx="161" ry="110" fill="none" stroke="var(--spot)" stroke-width="2" stroke-dasharray="1 4" stroke-linecap="round"/>
+        <g fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="4 3">
+          <ellipse cx="-123" cy="-54" rx="22" ry="13"/><ellipse cx="123" cy="-54" rx="22" ry="13"/><ellipse cx="-123" cy="48" rx="22" ry="13"/><ellipse cx="123" cy="48" rx="22" ry="13"/>
+        </g>
+        <rect x="-24" y="-133" width="48" height="22" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 2"/>
+        <g stroke="var(--ink)" stroke-width="1" fill="none">
+          <path d="M-190 -150 V-160 M190 -150 V-160 M-190 -155 H190"/>
+          <path d="M215 -136 H225 M215 124 H225 M220 -136 V124"/>
+          <path d="M-35 150 V160 M35 150 V160 M-35 155 H35"/>
+        </g>
+        <text x="0" y="-162" text-anchor="middle">380 mm</text>
+        <text x="228" y="-2" transform="rotate(90 228 -2)" text-anchor="middle">260 mm</text>
+        <text x="0" y="176" text-anchor="middle">70 mm gap, front</text>
+        <text x="0" y="-118" text-anchor="middle" font-size="9">pod</text>
+        <text x="-123" y="-72" text-anchor="middle">pad</text>
+        <text x="0" y="-26" text-anchor="middle">neck</text>
+        <text x="0" y="24" text-anchor="middle" fill="var(--spot-text)">light strip</text>
+      </svg>
+      <figcaption>Size M from above, drawn from the design files. Dashed ovals: foam pads. Red dotted ring: where Glow's light strip runs. Dashed box: Glow's battery pod at the back.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="kits">
+  <div class="wrap">
+    <h2 class="disp">Two kits</h2>
+    <p class="sub">Reserve either with a refundable deposit of <b class="dep">$25</b>. You pay the rest only if it gets made and you still want it.</p>
+    <div class="sides">
+      <article class="side a">
+        <header><span class="disp">Core</span><span class="cost" id="c-core">$199</span></header>
+        <ol>
+          <li>The collar in your size, four pieces joined at the factory</li>
+          <li>Foam pads, fitted</li>
+          <li>Docking bars for one add-on, so it is ready when they ship</li>
+          <li>A size check before we make yours</li>
+        </ol>
+        <p class="est">About 100 g. No battery, nothing to charge.</p>
+        <div class="go"><a class="btn" data-kit="core" href="#">Reserve Core</a></div>
+      </article>
+      <article class="side b">
+        <header><span class="disp">Glow</span><span class="cost" id="c-glow">$299</span></header>
+        <ol>
+          <li>Everything in Core</li>
+          <li>Light strip in a frosted cover round the outer edge</li>
+          <li>Battery pod at the back, balanced against the front</li>
+          <li>Steady light or slow fade only, no flashing</li>
+        </ol>
+        <p class="est">About 270 g. Estimated 1.3 h at full white, about 3.5 h dimmed, before testing with the final battery.</p>
+        <div class="go"><a class="btn" data-kit="glow" href="#">Reserve Glow</a></div>
+      </article>
+    </div>
+    <div class="bench">
+      <h3 class="cond">On the bench, not for sale yet</h3>
+      <p class="sub" style="margin:4px 0 0">Add-ons designed to slide onto the collar. Tell us which ones would change your festival, and they get built first.</p>
+      <ul>
+        <li><b>Cup cradle.</b> Cold drinks only.</li>
+        <li><b>Phone cradle.</b> Screen tilts up to you.</li>
+        <li><b>Ear-defender dock.</b> Parks one cup on your shoulder.</li>
+        <li><b>Fan.</b> 80 mm, aimed at your face, finger guard both sides.</li>
+        <li><b>ID card pouch.</b> Window faces out.</li>
+        <li><b>Hydration tube clip.</b> Keeps the bite valve near.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="deal">
+  <div class="wrap deal">
+    <div>
+      <h2 class="disp">How reserving works</h2>
+      <p class="sub">This is a test of whether people want it. It only gets made if <b class="tgt">25</b> people reserve by <b class="close">1 March 2027</b>.</p>
+      <div class="grid25" id="grid" aria-hidden="true"></div>
+      <p class="count" id="count">0 of 25 reserved</p>
+    </div>
+    <ol class="terms">
+      <li><span>You pay a <b class="dep">$25</b> deposit now. Nothing else until it is ready to make.</span></li>
+      <li><span>Change your mind at any time before it ships and you get the whole deposit back. Ask, and it goes back to your card.</span></li>
+      <li><span>If fewer than <b class="tgt">25</b> people reserve by <b class="close">1 March 2027</b>, every deposit is refunded and it does not get made.</span></li>
+      <li><span>If it does go ahead, we email you to confirm your size and the price before you pay the rest. The prices on this page are the prices we plan to charge.</span></li>
+      <li><span>We do not have a ship date. It depends on the tests below, and we would rather tell you late than ship something that fails.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="status">
+  <div class="wrap two">
+    <div>
+      <h2 class="disp">Where it stands</h2>
+      <p class="sub">Everything so far is design and arithmetic. Here is what has been done and what has to pass before anyone wears one.</p>
+      <ol class="road">
+        <li class="done"><span class="st">Done</span><span>Designed in parametric CAD in five sizes, checked against a large public survey of body measurements.</span></li>
+        <li class="done"><span class="st">Done</span><span>Strength, balance and safety reviews on paper. They found weak spots, which were redesigned.</span></li>
+        <li class="now"><span class="st">Now</span><span>First test print: does the flexible skin hold its shape, and do the glued parts hold under a hard pull?</span></li>
+        <li class="next"><span class="st">Next</span><span>Wear tests on real shoulders, including with wheelchairs, mobility aids and seating.</span></li>
+        <li class="next"><span class="st">Next</span><span>Battery bench tests. Glow does not ship until the battery has passed them.</span></li>
+      </ol>
+    </div>
+    <div>
+      <h2 class="disp">Built in, not bolted on</h2>
+      <p class="sub">Safety rules the design already follows.</p>
+      <dl class="facts">
+        <dt>Open ring</dt><dd>The collar is open at the front, so it cannot close round your neck.</dd>
+        <dt>No flashing</dt><dd>The light is steady or fades slowly. Flashing light can trigger seizures, in you or in the crowd.</dd>
+        <dt>Below the line</dt><dd>The collar and its parts stay at or below shoulder height, clear of your face and other people's.</dd>
+        <dt>Guards</dt><dd>The fan has a finger and hair guard on both sides.</dd>
+        <dt>Cold only</dt><dd>The cup cradle is not for hot drinks.</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="fit">
+  <div class="wrap two">
+    <div>
+      <h2 class="disp">Sizes</h2>
+      <p class="sub">Measure across your back from shoulder tip to shoulder tip, round the base of your neck, and round your head. We confirm your size with you before making yours.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Size</th><th>Shoulders</th><th>Neck</th><th>Head</th></tr></thead>
+          <tbody id="sizes"></tbody>
+        </table>
+      </div>
+      <p class="mono" style="font-size:12px;color:var(--ink-2)">Measurements in cm. In between? Tell us your numbers when you reserve.</p>
+    </div>
+    <div>
+      <h2 class="disp">Who it is for</h2>
+      <p>Anyone who would rather not hold everything all night. It is designed with disabled festival-goers in mind: people who use a wheelchair or a cane, people with one free hand, people who need ear defenders close or a fan on their face.</p>
+      <p>That is the intent, not yet the proof. It has not been tested with wheelchairs, mobility aids or seating. If that is you, we want to hear what would make it work, before we build more.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="questions">
+  <div class="wrap">
+    <h2 class="disp">Questions</h2>
+    <details><summary>Will it block anyone's view?</summary><p>No. Nothing on the collar rises above your shoulders. The tallest add-on, the fan, tops out at about jaw height, which is still below your own head.</p></details>
+    <details><summary>Is it heavy or hot?</summary><p>Core is about 100 g, roughly a phone's weight spread over both shoulders. The skin is slotted to let air through. Real comfort over a full day is one of the things the wear tests check.</p></details>
+    <details><summary>Can I take it through festival security?</summary><p>It has no metal parts except, on Glow, the battery and its small circuit board. Rules differ between festivals, so check yours.</p></details>
+    <details><summary>Why a deposit and not a preorder?</summary><p>Because it does not exist yet. A small refundable deposit tells us you want it without asking you to fund a prototype.</p></details>
+    <details><summary>Who makes it?</summary><p>One independent designer, printing and assembling by hand at first. That is also why the price is what it is.</p></details>
+  </div>
+</section>
+</main>
+
+<div class="stubs" aria-label="Reserve or get in touch">
+  <div class="stub"><span class="mono">Tear off · Side A</span><span class="disp">Core <span class="pc">$199</span></span><a class="btn" data-kit="core" href="#"><span>Reserve with <span class="dep">$25</span></span></a></div>
+  <div class="stub"><span class="mono">Tear off · Side B</span><span class="disp">Glow <span class="pg">$299</span></span><a class="btn" data-kit="glow" href="#"><span>Reserve with <span class="dep">$25</span></span></a></div>
+  <div class="stub"><span class="mono">Tear off · Not sure yet</span><span class="disp">Tell us</span><a class="btn" data-kit="needs" href="#">What would you need?</a></div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <p>Festival Yoke is a prototype. Weights, run times and dimensions are estimates from the design files until the tests above are done. Deposits are processed and refunded by the payment provider on the reservation page.</p>
+    <p id="contact"></p>
+  </div>
+</footer>
+
+<script>
+{
+  // Fill these in before the page goes public. Empty links show a disabled button and the setup notice.
+  const CONFIG = {
+    deposit: 25,
+    prices: { core: 199, glow: 299 },
+    target: 25,
+    reserved: 0,                 // update by hand from the payment provider's dashboard
+    closes: "2027-03-01",
+    links: { core: "", glow: "", needs: "" },   // payment links for the deposits; a short form for "what would you need?"
+    contact: ""                  // a public contact address for questions and refunds
+  };
+
+  const money = n => "$" + n.toLocaleString("en-US");
+  const [cy, cm, cd] = CONFIG.closes.split("-").map(Number);
+  const closeText = new Date(cy, cm - 1, cd).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const setAll = (sel, text) => document.querySelectorAll(sel).forEach(el => { el.textContent = text; });
+  setAll(".dep", money(CONFIG.deposit));
+  setAll(".tgt", String(CONFIG.target));
+  setAll(".close", closeText);
+  setAll("#p-core, #c-core, .pc", money(CONFIG.prices.core));
+  setAll("#p-glow, #c-glow, .pg", money(CONFIG.prices.glow));
+
+  const grid = document.getElementById("grid");
+  const filled = Math.min(CONFIG.reserved, CONFIG.target);
+  grid.innerHTML = Array.from({ length: CONFIG.target }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join("");
+  document.getElementById("count").textContent = `${CONFIG.reserved} of ${CONFIG.target} reserved`;
+
+  const missing = [];
+  document.querySelectorAll("[data-kit]").forEach(btn => {
+    const url = CONFIG.links[btn.dataset.kit];
+    if (/^https:\/\//.test(url)) {
+      btn.href = url;
+      btn.rel = "noopener";
+    } else {
+      btn.classList.add("off");
+      btn.setAttribute("aria-disabled", "true");
+      btn.removeAttribute("href");
+      if (!missing.includes(btn.dataset.kit)) missing.push(btn.dataset.kit);
+    }
+  });
+  if (missing.length || !CONFIG.contact) {
+    const n = document.getElementById("setup");
+    const parts = missing.map(k => `links.${k}`);
+    if (!CONFIG.contact) parts.push("contact");
+    n.innerHTML = `Preview. Not ready to share: set <code>${parts.join(", ")}</code> in the page's CONFIG. Until then the reserve buttons do nothing.`;
+    n.hidden = false;
+  }
+  if (CONFIG.contact) {
+    const c = document.getElementById("contact");
+    c.textContent = "Questions or a refund: " + CONFIG.contact;
+  }
+
+  // Size presets from the design's config.toml, mm converted to cm
+  const SIZES = [["S", 350, 365, 550], ["M", 380, 380, 570], ["L", 410, 425, 580], ["XL", 440, 450, 590], ["XXL", 470, 480, 595]];
+  document.getElementById("sizes").innerHTML = SIZES.map(([s, sh, nk, hd]) => `<tr><td>${s}</td><td>${sh / 10}</td><td>${nk / 10}</td><td>${hd / 10}</td></tr>`).join("");
+
+  // Crowd from behind, facing a stage. Fixed night palette in both themes: it is a scene, not page chrome.
+  const fig = document.getElementById("crowd");
+  const NIGHT = { sky: "#1B1714", truss: "#0A0908", body: "#0B0A09", rim: "#F1EFE8", spot: "#FF5A36", far: "#2C2622", glow: "#F1EFE8" };
+  let seed = 7;
+  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  // One person from behind: head, neck, and shoulders cut off by the bottom edge. k scales a 13-unit head radius.
+  const back = (x, sy, k, H, fill, rim) => {
+    const r = 13 * k, cy = sy - 13 * k - r;
+    const torso = `M${x - 35 * k} ${H} L${x - 35 * k} ${sy + 20 * k} Q${x - 34 * k} ${sy + 2 * k} ${x - 17 * k} ${sy} L${x - 6 * k} ${sy - 4 * k} L${x + 6 * k} ${sy - 4 * k} L${x + 17 * k} ${sy} Q${x + 34 * k} ${sy + 2 * k} ${x + 35 * k} ${sy + 20 * k} L${x + 35 * k} ${H} Z`;
+    const edge = rim ? ` stroke="${NIGHT.rim}" stroke-opacity=".22" stroke-width="1.2"` : "";
+    return `<path d="${torso}" fill="${fill}"${edge}/><rect x="${x - 6 * k}" y="${sy - 15 * k}" width="${12 * k}" height="${13 * k}" fill="${fill}"/><circle cx="${x}" cy="${cy}" r="${r}" fill="${fill}"${edge}/>`;
+  };
+  const draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight;
+    if (!W || !H) return;
+    seed = 7;
+    const stageY = H * 0.38;
+    let svg = `<defs><pattern id="tone" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="${NIGHT.glow}" opacity=".07"/></pattern></defs>`;
+    svg += `<rect width="${W}" height="${H}" fill="${NIGHT.sky}"/>`;
+    // truss and lamps, beams fanning down onto the stage
+    const lamps = Math.max(3, Math.round(W / 220));
+    svg += `<rect x="0" y="${H * 0.06}" width="${W}" height="${Math.max(6, H * 0.025)}" fill="${NIGHT.truss}"/>`;
+    for (let i = 0; i < lamps; i++) {
+      const lx = W * (i + 0.5) / lamps, ly = H * 0.06 + Math.max(6, H * 0.025);
+      const spread = W * 0.09, lean = (rand() - 0.5) * W * 0.12;
+      svg += `<polygon${i === 1 ? ' id="beam"' : ""} points="${lx},${ly} ${lx + lean - spread},${stageY} ${lx + lean + spread},${stageY}" fill="${i % 2 ? NIGHT.glow : NIGHT.spot}" opacity="${i % 2 ? 0.1 : 0.28}"/>`;
+      svg += `<circle cx="${lx}" cy="${ly + 4}" r="${Math.max(4, H * 0.014)}" fill="${i % 2 ? NIGHT.glow : NIGHT.spot}"/>`;
+    }
+    svg += `<rect x="0" y="${stageY}" width="${W}" height="${H * 0.05}" fill="${NIGHT.truss}"/>`;
+    svg += `<rect width="${W}" height="${H}" fill="url(#tone)"/>`;
+    // far row: smaller, paler, nearer the stage
+    const kf = H / 520;
+    for (let x = -10; x < W + 40; x += 62 * kf + rand() * 24 * kf) {
+      svg += back(x, H * 0.62 + rand() * H * 0.04, kf * (0.9 + rand() * 0.2), H, NIGHT.far, false);
+    }
+    // near row: the wearer in the middle
+    const k = H / 330;
+    const step = 82 * k;
+    const n = Math.max(3, Math.floor(W / step) | 1);
+    const x0 = W / 2 - (n - 1) / 2 * step;
+    const mid = Math.floor(n / 2);
+    let wearer = null;
+    for (let i = 0; i < n; i++) {
+      const kk = k * (i === mid ? 1 : 0.92 + rand() * 0.16);
+      const sy = H * 0.8 + (i === mid ? 0 : (rand() - 0.5) * H * 0.07);
+      const x = x0 + i * step + (i === mid ? 0 : (rand() - 0.5) * step * 0.2);
+      svg += back(x, sy, kk, H, NIGHT.body, true);
+      if (i === mid) wearer = { x, sy, k: kk };
+    }
+    if (wearer) {
+      const { x, sy, k: kw } = wearer;
+      // the collar follows the top of the shoulders, the pod sits at the back of it
+      svg += `<path d="M${x - 31 * kw} ${sy + 9 * kw} Q${x - 29 * kw} ${sy - 1 * kw} ${x - 16 * kw} ${sy - 2 * kw} L${x - 8 * kw} ${sy - 4.5 * kw} L${x + 8 * kw} ${sy - 4.5 * kw} L${x + 16 * kw} ${sy - 2 * kw} Q${x + 29 * kw} ${sy - 1 * kw} ${x + 31 * kw} ${sy + 9 * kw}" fill="none" stroke="${NIGHT.spot}" stroke-width="${4 * kw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      svg += `<rect x="${x - 7 * kw}" y="${sy - 2 * kw}" width="${14 * kw}" height="${9 * kw}" fill="${NIGHT.spot}"/>`;
+      const ly = sy - 7 * kw;
+      svg += `<line x1="${x - 58 * kw}" y1="${ly}" x2="${x + 58 * kw}" y2="${ly}" stroke="${NIGHT.spot}" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>`;
+    }
+    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${svg}</svg>`;
+  };
+  const crowdObserver = new ResizeObserver(draw);
+  crowdObserver.observe(fig);
+}
+</script>
+</body>
+</html>
