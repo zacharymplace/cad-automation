@@ -274,7 +274,7 @@ function renderAll() { renderHead(); renderPlates(); renderCards(); renderLeft()
 
 document.getElementById("copy").addEventListener("click", async () => {
   const out = document.getElementById("copied");
-  try { await navigator.clipboard.writeText(JSON.stringify(exported(), null, 2)); out.textContent = "Copied as JSON."; }
+  try { await navigator.clipboard.writeText(JSON.stringify(exported(), null, 2)); out.textContent = "Copied. Save it as a .json file and run zcad record-trial on it."; }
   catch { out.textContent = "Copy was refused; open Answers as JSON below and copy from there."; }
 });
 let arm = null;

@@ -96,6 +96,19 @@ the trial (`watch`, `have`, `optional`, `after`). Pass `--printer-profile` and
 `--slicer-profile` for the A1. A trial that cannot go on the sheet is listed with
 why.
 
+After the print day, save the copied answers to a file and record them:
+
+```bash
+zcad record-trial answers.json
+```
+
+Each trial with an outcome gets `result.json` (its observations, outcome, notes,
+the plates printed, and the printer, slicer profile and commit of the page), and
+its `trial.md` decision changes from "Pending" to the outcome and date, so it
+leaves the next print day. Nothing is recorded if any trial's answers are
+incomplete, name an outcome the trial does not allow, or answer an observation
+it does not ask for; a trial with no outcome yet is skipped.
+
 ## Outputs
 
 Generated manufacturing files are written to `exports/`.

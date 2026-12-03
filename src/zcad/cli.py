@@ -735,6 +735,12 @@ def run(
         )
         return
 
+    if arguments and arguments[0] == "record-trial":
+        from zcad.record_trial import run_record_trial
+
+        run_record_trial(arguments[1:], repository_root=Path.cwd())
+        return
+
     if arguments and arguments[0] == "accept-verify":
         from zcad.enclosure_acceptance import run_acceptance_verify
 
