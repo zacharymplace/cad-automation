@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print day</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600&family=Barlow+Condensed:wght@600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+/* VOICE  working sheet: calm, exact, read at the printer and at the bench
+   IDEA   a xeroxed job sheet clipped beside the printer: side A is the run
+          order, side B the trial cards you fill in with a pen
+   PICTURE the run order itself, plate by plate, is the first screen
+   COLOUR newsprint and ink, one red spot; state carried by border style
+   TYPE   Archivo Black titles, Barlow Condensed labels, Space Mono data */
+:root{
+  --paper:#F1EFE8;--paper-2:#E4E0D5;--paper-3:#D6D1C2;
+  --ink:#12110F;--ink-2:#403C35;--ink-muted:#6E675E;
+  --rule:#B9B2A3;--rule-strong:#12110F;
+  --spot:#D63418;--spot-tint:#F6DDD6;--dot:rgba(18,17,15,.055);
+  --f-display:"Archivo Black",Impact,"Haettenschweiler","Arial Black",sans-serif;
+  --f-cond:"Barlow Condensed","Oswald","Arial Narrow",sans-serif;
+  --f-mono:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --f-body:"Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#0C0C0B;--paper-2:#161614;--paper-3:#20201D;
+  --ink:#EFEBE1;--ink-2:#B4AEA2;--ink-muted:#8D877C;
+  --rule:#33322D;--rule-strong:#EFEBE1;
+  --spot:#FF5A36;--spot-tint:#2A1108;--dot:rgba(239,235,225,.05);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#0C0C0B;--paper-2:#161614;--paper-3:#20201D;
+  --ink:#EFEBE1;--ink-2:#B4AEA2;--ink-muted:#8D877C;
+  --rule:#33322D;--rule-strong:#EFEBE1;
+  --spot:#FF5A36;--spot-tint:#2A1108;--dot:rgba(239,235,225,.05);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--f-body);overflow-x:clip;
+  background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:4px 4px}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px) 0}
+.cat{font:12px/1.4 var(--f-mono);color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em}
+h1{font:400 clamp(44px,11vw,96px)/.92 var(--f-display);text-transform:uppercase;letter-spacing:-.02em;margin:.12em 0 .18em}
+.lede{max-width:62ch;font-size:17px;margin:0;color:var(--ink-2)}
+.perf{border:0;border-top:3px dotted var(--spot);margin:24px 0 0}
+.tally{display:flex;flex-wrap:wrap;gap:8px 28px;font:13px var(--f-mono);margin:14px 0 0}
+.tally b{font:400 26px/1 var(--f-display);margin-right:6px}
+h2{font:700 15px/1 var(--f-cond);text-transform:uppercase;letter-spacing:.14em;margin:40px 0 4px;display:flex;gap:12px;align-items:baseline}
+h2 .side{background:var(--ink);color:var(--paper);padding:5px 8px 4px;letter-spacing:.08em}
+.hint{font:13px/1.4 var(--f-mono);color:var(--ink-muted);margin:6px 0 14px}
+.plate{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:4px 14px;align-items:start;
+  border:2px dashed var(--rule-strong);background:var(--paper);padding:12px 14px;margin:-2px 0 0}
+.plate.done{border-style:solid;background:var(--paper-2)}
+.num{font:400 30px/1 var(--f-display)}
+.what{font-weight:600}.what small{font:13px var(--f-mono);color:var(--ink-2);display:block;font-weight:400}
+.fig{text-align:right;font:700 15px/1.35 var(--f-mono);white-space:nowrap}
+.fig span{display:block;font-weight:400;color:var(--ink-2)}
+.meta{grid-column:2/4;font:12px/1.5 var(--f-mono);color:var(--ink-2);display:flex;flex-wrap:wrap;gap:2px 16px}
+.meta .warn{color:var(--spot);font-weight:700}
+.meta code{overflow-wrap:anywhere}
+.check{grid-column:2/4;display:flex;align-items:center;gap:10px;font:700 14px var(--f-cond);text-transform:uppercase;letter-spacing:.1em;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--spot);margin:0}
+.notes{border-left:4px solid var(--spot);padding:6px 12px;margin:12px 0;font-size:15px}
+.notes b{font:700 13px var(--f-cond);text-transform:uppercase;letter-spacing:.1em}
+.card{border:2px dashed var(--rule-strong);background:var(--paper);padding:clamp(14px,3vw,24px);margin:0 0 18px}
+.card.done{border-style:solid}
+.card h3{font:400 clamp(22px,4vw,30px)/1 var(--f-display);text-transform:uppercase;margin:4px 0 8px;letter-spacing:-.01em}
+.card .src{font:12px var(--f-mono);color:var(--ink-2);overflow-wrap:anywhere}
+.obs{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:8px 16px;margin:18px 0}
+.obs label{font:13px/1.35 var(--f-mono);padding-top:10px}
+textarea{width:100%;min-height:44px;font:16px/1.4 var(--f-body);color:var(--ink);background:var(--paper-2);
+  border:1.5px solid var(--rule);border-radius:0;padding:9px 10px;resize:vertical}
+textarea:focus,button:focus-visible,input:focus-visible{outline:3px solid var(--spot);outline-offset:1px}
+.outcome{display:flex;flex-wrap:wrap;gap:0;margin:8px 0 14px}
+.outcome label{flex:1 1 7em;position:relative}
+.outcome input{position:absolute;opacity:0}
+.outcome span{display:block;text-align:center;font:700 16px var(--f-cond);text-transform:uppercase;letter-spacing:.12em;
+  border:2px solid var(--rule-strong);margin-left:-2px;padding:11px 8px;cursor:pointer;min-height:44px}
+.outcome input:checked+span{background:var(--spot);border-color:var(--spot);color:var(--paper)}
+.outcome input:focus-visible+span{outline:3px solid var(--spot);outline-offset:2px}
+.fine{font:12px/1.5 var(--f-mono);color:var(--ink-muted);margin:10px 0 0}
+.off{border:2px dotted var(--rule-strong);padding:10px 14px;font:13px/1.5 var(--f-mono);margin:-2px 0 0}
+.stubs{margin:44px 0 0;border-top:3px dotted var(--spot);display:flex;flex-wrap:wrap}
+.stubs>*{flex:1 1 220px;border-right:2px dotted var(--rule);padding:18px 16px}
+.stubs>*:last-child{border-right:0}
+button{font:700 15px var(--f-cond);text-transform:uppercase;letter-spacing:.12em;color:var(--paper);background:var(--ink);
+  border:2px solid var(--ink);border-radius:0;padding:11px 16px;min-height:44px;cursor:pointer}
+button.quiet{background:transparent;color:var(--ink)}
+.status{font:12px var(--f-mono);color:var(--ink-2);min-height:1.5em;margin-top:6px}
+details{margin-top:10px}summary{font:700 14px var(--f-cond);text-transform:uppercase;letter-spacing:.1em;cursor:pointer;min-height:44px;display:flex;align-items:center}
+details textarea{font:12px/1.4 var(--f-mono);min-height:220px}
+footer{font:12px var(--f-mono);color:var(--ink-muted);padding:20px 0 40px}
+@media(max-width:600px){.obs{grid-template-columns:minmax(0,1fr)}.obs label{padding-top:4px}
+  .plate{grid-template-columns:2.6em minmax(0,1fr)}.fig{grid-column:2;text-align:left}.fig span{display:inline;margin-left:10px}}
+@media(prefers-reduced-motion:no-preference){.plate,.card{transition:background-color .2s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="cat" id="cat">Print day</div>
+  <h1>Print day</h1>
+  <p class="lede" id="lede"></p>
+  <div class="tally" id="tally"></div>
+  <hr class="perf">
+
+  <h2><span class="side">Side A</span> At the printer</h2>
+  <p class="hint">Print in this order: coupons first, then shortest first. Tick each plate as it comes off the bed.</p>
+  <div id="plates"></div>
+
+  <h2><span class="side">Side B</span> At the bench</h2>
+  <p class="hint">Answer every observation, then choose the outcome. Answers stay in this browser until you clear them.</p>
+  <div id="cards"></div>
+
+  <div id="left"></div>
+
+  <div class="stubs">
+    <div>
+      <button type="button" id="copy">Copy answers</button>
+      <div class="status" id="copied"></div>
+    </div>
+    <div>
+      <button type="button" class="quiet" id="clear">Clear answers</button>
+      <div class="status" id="cleared"></div>
+    </div>
+  </div>
+  <details><summary>Answers as JSON</summary><textarea id="json" readonly aria-label="Answers as JSON"></textarea></details>
+  <footer id="foot"></footer>
+</div>
+<script>
+{
+const DATA = /*PRINT_DAY_DATA*/null;
+const KEY = "zcad-print-day/v1";
+const sides = (n) => "A" + n;
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+}
+let answers = load();
+let storage = true;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(answers)); } catch { storage = false; }
+  refresh();
+}
+function trial(id) {
+  return answers[id] ||= { printed: {}, observations: {}, outcome: null, notes: "" };
+}
+function stamp(id) { trial(id).updated_at = new Date().toISOString(); }
+
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v; else if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid != null) node.append(kid);
+  return node;
+}
+const hours = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`);
+const grams = (g) => Math.round(g) + " g";
+
+function renderHead() {
+  const plates = DATA.prints.reduce((n, p) => n + p.plates.length, 0);
+  document.getElementById("cat").textContent =
+    `PD-${DATA.source_commit || "local"} · print day · ${DATA.printer.name} · ` +
+    `${DATA.prints.length} trials · ${plates} plates · ${hours(DATA.minutes)} · ${grams(DATA.filament_g)} PETG`;
+  document.getElementById("lede").textContent = DATA.prints.length
+    ? `${DATA.prints.length} open trials on the ${DATA.printer.name}: ${hours(DATA.minutes)} of printing and ${grams(DATA.filament_g)} of PETG, one plate per part.`
+    : "No open trial is ready to print.";
+  document.getElementById("foot").textContent =
+    `Generated ${DATA.generated_at} from commit ${DATA.source_commit || "unknown"} with slicer profile ${DATA.slicer_profile_id}. ` +
+    `Times and grams are Bambu Studio's estimates.`;
+}
+
+function renderPlates() {
+  const box = document.getElementById("plates");
+  box.replaceChildren();
+  let n = 0;
+  for (const p of DATA.prints) {
+    if (p.notes && (p.notes.watch.length || p.notes.have.length)) {
+      const note = el("div", { class: "notes" }, el("b", { text: p.title + " · " }));
+      if (p.notes.have.length) note.append("Have ready: " + p.notes.have.join("; ") + ". ");
+      if (p.notes.watch.length) note.append("Watch: " + p.notes.watch.join("; "));
+      box.append(note);
+    }
+    for (const plate of p.plates) {
+      n += 1;
+      const id = `${p.id}#${plate.part}`;
+      const box2 = el("input", { type: "checkbox", id: "pr-" + n });
+      box2.checked = !!trial(p.id).printed[plate.part];
+      box2.addEventListener("change", () => {
+        trial(p.id).printed[plate.part] = box2.checked; stamp(p.id); save(); row.classList.toggle("done", box2.checked);
+      });
+      const meta = el("div", { class: "meta" },
+        el("span", { text: plate.supports ? `supports from the plate · ${plate.support_minutes} min of it` : "no supports" }),
+        plate.orientation !== "as modelled" ? el("span", { text: plate.orientation }) : null,
+        el("span", { text: plate.size_mm.map((v) => Math.round(v)).join(" × ") + " mm" }),
+        el("code", { text: plate.gcode }),
+        plate.slicer_warning ? el("span", { class: "warn", text: plate.slicer_warning }) : null);
+      const row = el("div", { class: "plate" + (box2.checked ? " done" : ""), "data-id": id },
+        el("div", { class: "num", text: sides(n) }),
+        el("div", { class: "what", text: p.title }, el("small", { text: plate.part })),
+        el("div", { class: "fig", text: hours(plate.minutes) }, el("span", { text: grams(plate.filament_g) })),
+        meta,
+        el("label", { class: "check", for: "pr-" + n }, box2, "Printed"));
+      box.append(row);
+    }
+  }
+}
+
+function renderCards() {
+  const box = document.getElementById("cards");
+  box.replaceChildren();
+  DATA.prints.forEach((p, i) => {
+    const t = trial(p.id);
+    const card = el("section", { class: "card" + (t.outcome ? " done" : ""), id: "trial-" + (i + 1) });
+    card.append(el("div", { class: "cat", text: `B${i + 1} · ${p.id} · ${hours(p.minutes)} · ${grams(p.filament_g)}` }),
+      el("h3", { text: p.title }), el("p", { text: p.purpose, style: "margin:0 0 6px" }),
+      el("div", { class: "src", text: "Prints " + p.source }));
+    const obs = el("div", { class: "obs" });
+    p.observations.forEach((name, j) => {
+      const fid = `o-${i}-${j}`;
+      const area = el("textarea", { id: fid, rows: "1" });
+      area.value = t.observations[name] || "";
+      area.addEventListener("input", () => { t.observations[name] = area.value; stamp(p.id); save(); });
+      obs.append(el("label", { for: fid, text: name }), area);
+    });
+    const outcome = el("div", { class: "outcome", role: "radiogroup", "aria-label": "Outcome" });
+    for (const choice of p.outcomes) {
+      const radio = el("input", { type: "radio", name: "out-" + i, value: choice });
+      radio.checked = t.outcome === choice;
+      radio.addEventListener("change", () => { t.outcome = choice; stamp(p.id); save(); card.classList.add("done"); });
+      outcome.append(el("label", {}, radio, el("span", { text: choice })));
+    }
+    const nid = "n-" + i;
+    const notes = el("textarea", { id: nid, rows: "2" });
+    notes.value = t.notes || "";
+    notes.addEventListener("input", () => { t.notes = notes.value; stamp(p.id); save(); });
+    card.append(obs, el("h2", { style: "margin:4px 0 6px", text: "Outcome" }), outcome,
+      el("label", { for: nid, class: "cat", text: "Anything else" }), notes,
+      ...p.boundary.map((line) => el("p", { class: "fine", text: line })));
+    box.append(card);
+  });
+}
+
+function renderLeft() {
+  const box = document.getElementById("left");
+  box.replaceChildren();
+  if (!DATA.left_off.length) return;
+  box.append(el("h2", { text: "Not on today's sheet" }));
+  for (const item of DATA.left_off) box.append(el("div", { class: "off", text: `${item.id}: ${item.why}` }));
+}
+
+function exported() {
+  const trials = {};
+  for (const p of DATA.prints) {
+    const t = answers[p.id];
+    const answered = t && (Object.values(t.printed).some(Boolean) || Object.values(t.observations).some((v) => v.trim()) || t.outcome || t.notes.trim());
+    if (answered) trials[p.id] = t;
+  }
+  return { schema_version: "1.0", kind: "zcad-print-day-answers", generated_at: DATA.generated_at,
+    source_commit: DATA.source_commit, printer_profile_id: DATA.printer.profile_id,
+    slicer_profile_id: DATA.slicer_profile_id, copied_at: new Date().toISOString(), trials };
+}
+
+function refresh() {
+  const plates = DATA.prints.flatMap((p) => p.plates.map((pl) => !!trial(p.id).printed[pl.part]));
+  const done = DATA.prints.filter((p) => trial(p.id).outcome).length;
+  const tally = document.getElementById("tally");
+  tally.replaceChildren(
+    el("span", {}, el("b", { text: `${plates.filter(Boolean).length}/${plates.length}` }), "plates printed"),
+    el("span", {}, el("b", { text: `${done}/${DATA.prints.length}` }), "trials answered"));
+  document.getElementById("json").value = JSON.stringify(exported(), null, 2);
+  document.getElementById("cleared").textContent = storage ? "" : "This browser is not keeping answers; copy them before closing.";
+}
+
+function renderAll() { renderHead(); renderPlates(); renderCards(); renderLeft(); refresh(); }
+
+document.getElementById("copy").addEventListener("click", async () => {
+  const out = document.getElementById("copied");
+  try { await navigator.clipboard.writeText(JSON.stringify(exported(), null, 2)); out.textContent = "Copied as JSON."; }
+  catch { out.textContent = "Copy was refused; open Answers as JSON below and copy from there."; }
+});
+let arm = null;
+document.getElementById("clear").addEventListener("click", (event) => {
+  const btn = event.currentTarget;
+  if (!arm) {
+    btn.textContent = "Tap again to clear";
+    arm = setTimeout(() => { arm = null; btn.textContent = "Clear answers"; }, 4000);
+    return;
+  }
+  clearTimeout(arm); arm = null; btn.textContent = "Clear answers";
+  answers = {}; save(); renderAll();
+});
+
+if (DATA) renderAll();
+else document.getElementById("lede").textContent = "This page has no print-day data; build it with zcad print-day.";
+}
+</script>
+</body>
+</html>

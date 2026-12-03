@@ -62,6 +62,93 @@ def size_of(shape):
     return (box.xlen, box.ylen, box.zlen)
 
 
+def too_big(shapes, bed):
+    """The TOO_BIG entry for parts that do not fit the bed, or None if all fit."""
+    sizes = {name: size_of(shape) for name, shape in shapes.items()}
+    over = {name: size for name, size in sizes.items() if not fits(size, bed)}
+    if not over:
+        return None
+    return {
+        "status": "TOO_BIG",
+        "message": "Needs a printer with a larger bed",
+        "parts": {
+            name: {"size_mm": [round(v, 1) for v in size]}
+            for name, size in over.items()
+        },
+    }
+
+
+def slice_part(
+    name,
+    shape,
+    stl_path,
+    folder,
+    *,
+    printer_profile,
+    slicer_profile_path,
+    summary_fields,
+    slicer=slice_models,
+):
+    """Slice one part's STL on a plate of its own into folder/slice/<name>.
+
+    A part with too little of itself on the bed is sliced turned onto a better
+    face if there is one, otherwise with supports from the build plate."""
+    bed = printer_profile["build_volume_mm"]
+    contact = bed_contact(shape)
+    model, orientation = stl_path, "as modelled"
+    if contact.needs_support:
+        flat = laid_flat(shape)
+        flat_contact = bed_contact(flat)
+        if flat_contact.share > contact.share and fits(size_of(flat), bed):
+            model = folder / "slice" / f"{name}.laid-flat.stl"
+            model.parent.mkdir(parents=True, exist_ok=True)
+            # the exporter's own tessellation settings: CadQuery's defaults
+            cq.exporters.export(flat, str(model))
+            contact, orientation = flat_contact, "laid flat"
+    sliced = slicer(
+        [model],
+        folder / "slice" / name,
+        slicer_profile_path=slicer_profile_path,
+        supports=contact.needs_support,
+        summary_fields={
+            **summary_fields,
+            "part_name": name,
+            "printer_profile_id": printer_profile["profile_id"],
+        },
+    )
+    summary = sliced.summary
+    support_seconds = sum(
+        time
+        for feature, time in summary["feature_type_times_seconds"].items()
+        if "upport" in feature
+    )
+    return {
+        "size_mm": [round(v, 1) for v in size_of(shape)],
+        "orientation": orientation,
+        "bed_share": round(contact.share, 2),
+        "supports": contact.needs_support,
+        "seconds": summary["estimated_print_time_seconds"],
+        "minutes": round(summary["estimated_print_time_seconds"] / 60),
+        "support_minutes": round(support_seconds / 60),
+        "filament_g": round(summary["filament_used_g"], 1),
+        "grams": summary["filament_used_g"],
+        "slicer_warning": summary["slicer_warning"],
+        "gcode": str(sliced.gcode_path.relative_to(folder)),
+    }
+
+
+def sliced_entry(parts):
+    """A design's SLICED entry from its parts' entries, totalled unrounded."""
+    seconds = sum(part.pop("seconds") for part in parts.values())
+    grams = sum(part.pop("grams") for part in parts.values())
+    return {
+        "status": "SLICED",
+        "minutes": round(seconds / 60),
+        "filament_g": round(grams, 1),
+        "parts": parts,
+    }
+
+
 def slice_design(
     design,
     parts,
@@ -76,19 +163,10 @@ def slice_design(
     slicer=slice_models,
 ):
     """Export a design's parts and slice each one; return the design's entry."""
-    bed = printer_profile["build_volume_mm"]
     shapes = {name: solid(part) for name, part in parts.items()}
-    sizes = {name: size_of(shape) for name, shape in shapes.items()}
-    too_big = {name: size for name, size in sizes.items() if not fits(size, bed)}
-    if too_big:
-        return {
-            "status": "TOO_BIG",
-            "message": "Needs a printer with a larger bed",
-            "parts": {
-                name: {"size_mm": [round(v, 1) for v in size]}
-                for name, size in too_big.items()
-            },
-        }
+    over = too_big(shapes, printer_profile["build_volume_mm"])
+    if over:
+        return over
 
     with redirect_stdout(sys.stderr):
         exported = export_parts(
@@ -105,58 +183,21 @@ def slice_design(
             )
         )
 
-    entries = {}
-    seconds = grams = 0.0
-    for part in exported.parts:
-        shape = shapes[part.part_name]
-        contact = bed_contact(shape)
-        model, orientation = part.stl_path, "as modelled"
-        if contact.needs_support:
-            flat = laid_flat(shape)
-            flat_contact = bed_contact(flat)
-            if flat_contact.share > contact.share and fits(size_of(flat), bed):
-                model = folder / "slice" / f"{part.part_name}.laid-flat.stl"
-                model.parent.mkdir(parents=True, exist_ok=True)
-                # the exporter's own tessellation settings: CadQuery's defaults
-                cq.exporters.export(flat, str(model))
-                contact, orientation = flat_contact, "laid flat"
-        sliced = slicer(
-            [model],
-            folder / "slice" / part.part_name,
-            slicer_profile_path=slicer_profile_path,
-            supports=contact.needs_support,
-            summary_fields={
-                "design_name": design["name"],
-                "part_name": part.part_name,
-                "printer_profile_id": printer_profile["profile_id"],
-            },
-        )
-        summary = sliced.summary
-        seconds += summary["estimated_print_time_seconds"]
-        grams += summary["filament_used_g"]
-        support_seconds = sum(
-            seconds
-            for feature, seconds in summary["feature_type_times_seconds"].items()
-            if "upport" in feature
-        )
-        entries[part.part_name] = {
-            "size_mm": [round(v, 1) for v in sizes[part.part_name]],
-            "orientation": orientation,
-            "bed_share": round(contact.share, 2),
-            "supports": contact.needs_support,
-            "minutes": round(summary["estimated_print_time_seconds"] / 60),
-            "support_minutes": round(support_seconds / 60),
-            "filament_g": round(summary["filament_used_g"], 1),
-            "slicer_warning": summary["slicer_warning"],
-            "gcode": str(sliced.gcode_path.relative_to(folder)),
+    return sliced_entry(
+        {
+            part.part_name: slice_part(
+                part.part_name,
+                shapes[part.part_name],
+                part.stl_path,
+                folder,
+                printer_profile=printer_profile,
+                slicer_profile_path=slicer_profile_path,
+                summary_fields={"design_name": design["name"]},
+                slicer=slicer,
+            )
+            for part in exported.parts
         }
-
-    return {
-        "status": "SLICED",
-        "minutes": round(seconds / 60),
-        "filament_g": round(grams, 1),
-        "parts": entries,
-    }
+    )
 
 
 def summary_line(item):

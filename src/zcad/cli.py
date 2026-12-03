@@ -720,6 +720,21 @@ def run(
         )
         return
 
+    if arguments and arguments[0] == "print-day":
+        from zcad.print_day import run_print_day
+
+        run_print_day(
+            arguments[1:],
+            read_design=read_design,
+            generate_parts=generate_parts,
+            load_printer_profile=load_printer_profile,
+            export_parts=export_parts,
+            feature_validator=feature_checks,
+            stl_feature_validator=stl_feature_checks,
+            repository_root=Path.cwd(),
+        )
+        return
+
     if arguments and arguments[0] == "accept-verify":
         from zcad.enclosure_acceptance import run_acceptance_verify
 

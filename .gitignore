@@ -14,3 +14,6 @@ renders/
 
 # Gift bundles
 dist/
+
+# zcad print-day output: regenerated from trials/, holds exports and G-code
+print-day/
