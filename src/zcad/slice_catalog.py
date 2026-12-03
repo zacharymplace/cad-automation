@@ -1,0 +1,285 @@
+"""Slice catalog designs for a Bambu printer and report time, filament and fit.
+
+Each design is built and exported through the normal exporter (the same STL
+bytes an export gives), then every part is sliced on a plate of its own with
+zcad-core's Bambu Studio driver, in the orientation it is modelled in. A part
+with too little of itself flat on the bed is sliced with supports from the
+build plate (zcad_core.printing.bed), unless turning it onto another face of
+its bounding box puts more of it on the bed: then that turned copy is sliced
+instead. A design with a part that does not fit the printer's bed, turned
+either way about Z, is reported as needing a larger printer and not sliced.
+
+Writes to the output folder, one subfolder per design:
+- export/: the STEP, STL and metadata files from the exporter
+- slice/<part>/: slice-summary.json, plate_1.gcode and Bambu's settings
+- slice-report.json at the top: every design's status, time and grams
+"""
+
+import argparse
+import json
+import sys
+import tempfile
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import cadquery as cq
+from zcad_core.exporters import ExportRequest
+from zcad_core.printing.bambu import slice_models
+from zcad_core.printing.bed import bed_contact, laid_flat
+
+REPORT_SCHEMA_VERSION = "1.0"
+# Bambu's arrange keeps parts this far inside the bed's edge; a part within
+# this much of the bed size is reported as not fitting rather than risked.
+EDGE_MARGIN_MM = 2.0
+
+
+def catalog_entries(path):
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if value.get("schema_version") != "1.0" or not value.get("designs"):
+        raise ValueError("Catalog requires schema 1.0 and nonempty designs")
+    return [(name, (path.parent / name).resolve()) for name in value["designs"]]
+
+
+def solid(part):
+    """The CadQuery shape of a built part."""
+    if isinstance(part, cq.Shape):
+        return part
+    shapes = [value for value in part.vals() if isinstance(value, cq.Shape)]
+    if len(shapes) == 1:
+        return shapes[0]
+    return cq.Compound.makeCompound(shapes)
+
+
+def fits(size, bed):
+    """Whether a part of size (x, y, z) fits the bed turned either way about Z."""
+    x, y, z = size
+    bx, by = (bed[axis] - EDGE_MARGIN_MM for axis in "xy")
+    return z <= bed["z"] and ((x <= bx and y <= by) or (y <= bx and x <= by))
+
+
+def size_of(shape):
+    box = shape.BoundingBox()
+    return (box.xlen, box.ylen, box.zlen)
+
+
+def slice_design(
+    design,
+    parts,
+    folder,
+    *,
+    printer_profile,
+    slicer_profile_path,
+    export_parts,
+    feature_validator,
+    stl_feature_validator,
+    repository_root,
+    slicer=slice_models,
+):
+    """Export a design's parts and slice each one; return the design's entry."""
+    bed = printer_profile["build_volume_mm"]
+    shapes = {name: solid(part) for name, part in parts.items()}
+    sizes = {name: size_of(shape) for name, shape in shapes.items()}
+    too_big = {name: size for name, size in sizes.items() if not fits(size, bed)}
+    if too_big:
+        return {
+            "status": "TOO_BIG",
+            "message": "Needs a printer with a larger bed",
+            "parts": {
+                name: {"size_mm": [round(v, 1) for v in size]}
+                for name, size in too_big.items()
+            },
+        }
+
+    with redirect_stdout(sys.stderr):
+        exported = export_parts(
+            ExportRequest(
+                design_name=design["name"],
+                design_type=design["type"],
+                parameters=design.get("parameters", {}),
+                parts=parts,
+                output_directory=folder / "export",
+                printer_profile=printer_profile,
+                repository_root=repository_root,
+                feature_validator=feature_validator,
+                stl_feature_validator=stl_feature_validator,
+            )
+        )
+
+    entries = {}
+    seconds = grams = 0.0
+    for part in exported.parts:
+        shape = shapes[part.part_name]
+        contact = bed_contact(shape)
+        model, orientation = part.stl_path, "as modelled"
+        if contact.needs_support:
+            flat = laid_flat(shape)
+            flat_contact = bed_contact(flat)
+            if flat_contact.share > contact.share and fits(size_of(flat), bed):
+                model = folder / "slice" / f"{part.part_name}.laid-flat.stl"
+                model.parent.mkdir(parents=True, exist_ok=True)
+                # the exporter's own tessellation settings: CadQuery's defaults
+                cq.exporters.export(flat, str(model))
+                contact, orientation = flat_contact, "laid flat"
+        sliced = slicer(
+            [model],
+            folder / "slice" / part.part_name,
+            slicer_profile_path=slicer_profile_path,
+            supports=contact.needs_support,
+            summary_fields={
+                "design_name": design["name"],
+                "part_name": part.part_name,
+                "printer_profile_id": printer_profile["profile_id"],
+            },
+        )
+        summary = sliced.summary
+        seconds += summary["estimated_print_time_seconds"]
+        grams += summary["filament_used_g"]
+        support_seconds = sum(
+            seconds
+            for feature, seconds in summary["feature_type_times_seconds"].items()
+            if "upport" in feature
+        )
+        entries[part.part_name] = {
+            "size_mm": [round(v, 1) for v in sizes[part.part_name]],
+            "orientation": orientation,
+            "bed_share": round(contact.share, 2),
+            "supports": contact.needs_support,
+            "minutes": round(summary["estimated_print_time_seconds"] / 60),
+            "support_minutes": round(support_seconds / 60),
+            "filament_g": round(summary["filament_used_g"], 1),
+            "slicer_warning": summary["slicer_warning"],
+            "gcode": str(sliced.gcode_path.relative_to(folder)),
+        }
+
+    return {
+        "status": "SLICED",
+        "minutes": round(seconds / 60),
+        "filament_g": round(grams, 1),
+        "parts": entries,
+    }
+
+
+def summary_line(item):
+    """One design's result, as the plain-text report prints it."""
+    if item["status"] != "SLICED":
+        return f"{item['status']}: {item.get('message') or item['error']['message']}"
+    hours = item["minutes"] / 60
+    supported = sum(part["supports"] for part in item["parts"].values())
+    note = f", supports on {supported} part(s)" if supported else ""
+    return f"{hours:5.1f} h {item['filament_g']:6.1f} g{note}"
+
+
+def run_slice_catalog(
+    arguments,
+    *,
+    read_design,
+    generate_parts,
+    load_printer_profile,
+    export_parts,
+    feature_validator,
+    stl_feature_validator,
+    repository_root,
+    slicer=slice_models,
+):
+    parser = argparse.ArgumentParser(prog="zcad slice-catalog", description=__doc__)
+    parser.add_argument("catalog", type=Path)
+    parser.add_argument("--printer-profile", type=Path, required=True)
+    parser.add_argument("--slicer-profile", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--design",
+        action="append",
+        default=[],
+        help="Slice only this catalog entry (repeatable)",
+    )
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(arguments)
+
+    try:
+        entries = catalog_entries(args.catalog)
+        if args.design:
+            unknown = set(args.design) - {name for name, _ in entries}
+            if unknown:
+                raise ValueError(f"Not in the catalog: {', '.join(sorted(unknown))}")
+            entries = [entry for entry in entries if entry[0] in args.design]
+        with redirect_stdout(sys.stderr):
+            printer = load_printer_profile(args.printer_profile)
+        slicer_profile = json.loads(args.slicer_profile.read_text(encoding="utf-8"))
+        if slicer_profile.get("printer_profile_id") != printer["profile_id"]:
+            raise ValueError(
+                f"Slicer profile is for {slicer_profile.get('printer_profile_id')}, "
+                f"printer profile is {printer['profile_id']}"
+            )
+        output = (
+            args.output or Path(tempfile.mkdtemp(prefix="zcad-slice-catalog-"))
+        ).resolve()
+        output.mkdir(parents=True, exist_ok=True)
+        if any(output.iterdir()):
+            raise FileExistsError(f"Output folder is not empty: {output}")
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(
+            json.dumps(
+                {
+                    "schema_version": REPORT_SCHEMA_VERSION,
+                    "status": "ERROR",
+                    "error": str(error),
+                }
+            )
+        )
+        raise SystemExit(2) from None
+
+    results = []
+    for name, path in entries:
+        folder = output / Path(name).with_suffix("")
+        print(f"Slicing {name}…", file=sys.stderr, flush=True)
+        try:
+            with redirect_stdout(sys.stderr):
+                design = read_design(path)
+                parts = generate_parts(design)
+            entry = slice_design(
+                design,
+                parts,
+                folder,
+                printer_profile=printer,
+                slicer_profile_path=args.slicer_profile,
+                export_parts=export_parts,
+                feature_validator=feature_validator,
+                stl_feature_validator=stl_feature_validator,
+                repository_root=repository_root,
+                slicer=slicer,
+            )
+        except Exception as error:  # one design failing must not stop the rest
+            entry = {
+                "status": "FAILED",
+                "error": {"type": type(error).__name__, "message": str(error)},
+            }
+        results.append({"path": name, **entry})
+        print(f"  {entry['status']}", file=sys.stderr, flush=True)
+
+    counts = {
+        status: sum(item["status"] == status for item in results)
+        for status in ("SLICED", "TOO_BIG", "FAILED")
+    }
+    report = {
+        "schema_version": REPORT_SCHEMA_VERSION,
+        "status": "FAIL" if counts["FAILED"] else "PASS",
+        "printer_profile_id": printer["profile_id"],
+        "slicer_profile_id": slicer_profile["profile_id"],
+        "output": str(output),
+        "design_count": len(results),
+        "counts": counts,
+        "results": results,
+    }
+    (output / "slice-report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+
+    if args.as_json:
+        print(json.dumps(report, indent=2))
+    else:
+        for item in results:
+            print(f"{item['path']:<48} {summary_line(item)}")
+        print(f"Slice catalog: {report['status']} {counts}")
+        print(f"Report: {output / 'slice-report.json'}")
+    if report["status"] != "PASS":
+        raise SystemExit(1)

@@ -54,6 +54,27 @@ minutes and writes a receipt outside the repository:
 See [designs/local-ci.md](designs/local-ci.md). GitHub only stores the source;
 nothing runs there.
 
+## Slice for a printer
+
+Slice every catalog design for the Bambu Lab A1 mini with Bambu Studio (installed
+in `/Applications`), and get each one's print time, filament and supports:
+
+```bash
+zcad slice-catalog designs/validation-catalog.example.json \
+  --printer-profile profiles/printers/bambu-lab-a1-mini.json \
+  --slicer-profile profiles/slicers/bambu-studio-a1-mini-petg-catalog.json \
+  --output ~/Downloads/zcad-slices
+```
+
+Each part is exported as usual and sliced on its own plate, as modelled. A part
+with less than half its footprint on the bed is turned onto a better face, or
+sliced with supports from the build plate when no face is better. A design too
+big for the bed is listed as `TOO_BIG` and not sliced. `--design PATH` (repeatable)
+slices only those catalog entries. The output folder holds the exports, each
+part's G-code and `slice-summary.json`, and `slice-report.json` for the whole
+run. The full catalog takes about five minutes. Larger printers wait on Bambu
+presets for them in zcad-core.
+
 ## Outputs
 
 Generated manufacturing files are written to `exports/`.

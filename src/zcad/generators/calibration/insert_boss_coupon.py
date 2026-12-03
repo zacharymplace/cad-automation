@@ -30,10 +30,13 @@ def build_insert_boss_coupon(
     parameters: InsertBossCouponParameters,
 ) -> cq.Workplane:
     """Build a four-fastener insert boss calibration coupon."""
+    # The base's underside is z = 0: the bosses and labels are placed on top of
+    # it at z = base_height_mm, and a centred base left them floating above it.
     model = cq.Workplane("XY").box(
         parameters.width_mm,
         parameters.depth_mm,
         parameters.base_height_mm,
+        centered=(True, True, False),
     )
 
     positions = [

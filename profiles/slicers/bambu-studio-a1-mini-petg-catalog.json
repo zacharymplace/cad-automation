@@ -1,0 +1,27 @@
+{
+  "profile_id": "bambu-studio-a1-mini-petg-catalog",
+  "name": "Bambu Studio A1 mini PETG catalog baseline",
+  "printer_profile_id": "bambu-lab-a1-mini",
+  "material_profile_id": "petg",
+  "nozzle_diameter_mm": 0.4,
+  "orientation": "base_down",
+  "layer_height_mm": 0.2,
+  "wall_loops": 4,
+  "top_shell_layers": 5,
+  "bottom_shell_layers": 5,
+  "infill": {
+    "density_percent": 20,
+    "pattern": "gyroid"
+  },
+  "supports": {
+    "enabled": false,
+    "rationale": "Parts print as modelled; zcad slice-catalog adds supports from the build plate only to a part with less than half its footprint on the bed."
+  },
+  "brim": {
+    "enabled": false
+  },
+  "notes": [
+    "Used by zcad slice-catalog to estimate print time and filament for every catalog design on the A1 mini.",
+    "Settings match zcad-core's A1 mini validation baseline (bambu-studio-a1-mini-petg-validation); they are a project baseline, not a Bambu Lab default preset."
+  ]
+}
