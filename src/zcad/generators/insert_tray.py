@@ -205,4 +205,15 @@ def build_insert_tray(
         )
     )
 
-    return tray.union(mark)
+    # The label is taller than the edge it is on, and its glyphs ("$" most)
+    # reach below the floor. Trim them at the floor's underside: otherwise
+    # the tray stands on that sliver and a slicer holds the whole floor up
+    # on supports.
+    above_bed = cq.Workplane("XY").box(
+        2 * parameters.width,
+        2 * parameters.depth,
+        2 * (parameters.floor_thickness + parameters.label_size),
+        centered=(True, True, False),
+    )
+
+    return tray.union(mark.intersect(above_bed))

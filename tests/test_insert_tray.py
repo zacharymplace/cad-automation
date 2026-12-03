@@ -2,6 +2,7 @@
 
 import cadquery as cq
 import pytest
+from zcad_core.printing.bed import bed_contact
 
 from zcad.generators.insert_tray import (
     InsertTrayParameters,
@@ -33,6 +34,17 @@ def test_insert_tray_is_valid() -> None:
 
     assert solid.isValid()
     assert solid.Volume() > 0
+
+
+def test_tray_lies_flat_on_its_floor() -> None:
+    """Nothing hangs below the floor, so the whole floor is on the bed and
+    the tray prints without supports. The back-edge label once reached
+    0.23 mm below it."""
+    solid = build_insert_tray(default_parameters()).val()
+
+    assert solid.BoundingBox().zmin == pytest.approx(0.0, abs=1e-6)
+    assert not bed_contact(solid).needs_support
+    assert bed_contact(solid).share > 0.95
 
 
 def test_wells_stay_within_the_tray_width() -> None:
