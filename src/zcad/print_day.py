@@ -1,5 +1,11 @@
 """Build the print-day page: every open physical-fit trial, sliced and ready.
 
+zcad-core's open calibration coupons (evidence/coupons/<id> in the zcad-core
+checkout, built for the same printer, sliced, trial not yet measured) join
+the page as coupons: their checks pass or fail, their measurements take a
+caliper reading each, and their answers go back through zcad-core's own
+scripts/record-print-day.py (zcad record-trial writes the files it reads).
+
 A trial is a folder under trials/ with a trial.md whose Decision section
 still reads "Pending". Its Source evidence names what to print: a catalog
 design (designs/<name>.json), which is exported and sliced as zcad
@@ -211,6 +217,108 @@ def prepare_output(output):
     output.mkdir(parents=True, exist_ok=True)
 
 
+def core_evidence_root():
+    """zcad-core's evidence/, beside the source of the installed zcad_core."""
+    import zcad_core
+
+    return Path(zcad_core.__file__).resolve().parents[2] / "evidence"
+
+
+def open_coupons(evidence_root, output, printer_profile):
+    """zcad-core calibration coupons whose trial is open and whose slice is
+    ready: (prints, left_off). Their checks and measurements come from the
+    open trial's observations.json and measurements.json, their figures from
+    the coupon's slice-summary.json; the G-code is copied beside the page."""
+    prints, left_off = [], []
+    for record in sorted((evidence_root / "coupons").glob("*/coupon.json")):
+        folder = record.parent
+        coupon_id = f"zcad-core/coupons/{folder.name}"
+        trial = folder / "trials" / "trial-001"
+        if (trial / "calibration-coupon-trial.json").is_file():
+            continue  # measured already: it has left print day
+        coupon = json.loads(record.read_text(encoding="utf-8"))
+        why = None
+        if coupon.get("printer_profile_id") != printer_profile["profile_id"]:
+            why = f"built for {coupon.get('printer_profile_id')}"
+        elif not (trial / "measurements.json").is_file():
+            why = "has no open trial"
+        elif (
+            not (folder / "slice" / "slice-summary.json").is_file()
+            or not (folder / "slice" / "plate_1.gcode").is_file()
+        ):
+            why = "is not sliced"
+        if why:
+            left_off.append({"id": coupon_id, "why": why})
+            continue
+        summary = json.loads(
+            (folder / "slice" / "slice-summary.json").read_text(encoding="utf-8")
+        )
+        gcode = output / f"coupon-{folder.name}" / "plate_1.gcode"
+        gcode.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(folder / "slice" / "plate_1.gcode", gcode)
+        support_seconds = sum(
+            time
+            for feature, time in summary["feature_type_times_seconds"].items()
+            if "upport" in feature
+        )
+        checks = json.loads((trial / "observations.json").read_text(encoding="utf-8"))
+        measurements = json.loads(
+            (trial / "measurements.json").read_text(encoding="utf-8")
+        )
+        minutes = round(summary["estimated_print_time_seconds"] / 60)
+        grams = round(summary["filament_used_g"], 1)
+        prints.append(
+            {
+                "id": coupon_id,
+                "kind": "coupon",
+                "candidate_id": folder.name,
+                "title": f"Calibration coupon {folder.name}",
+                "purpose": (
+                    "Measures how holes, pockets and slots print on this printer "
+                    "and material, for zcad-core's compensation profile."
+                ),
+                "source": f"zcad-core evidence/coupons/{folder.name}",
+                "coupon": True,
+                "minutes": minutes,
+                "filament_g": grams,
+                "plates": [
+                    {
+                        "part": "coupon",
+                        "size_mm": coupon["size_mm"],
+                        "orientation": "as modelled",
+                        "supports": summary["applied_settings"].get("enable_support")
+                        == "1",
+                        "minutes": minutes,
+                        "support_minutes": round(support_seconds / 60),
+                        "filament_g": grams,
+                        "slicer_warning": summary.get("slicer_warning", ""),
+                        "gcode": str(gcode.relative_to(output)),
+                    }
+                ],
+                "checks": [
+                    {"name": name, "guidance": entry.get("guidance", "")}
+                    for name, entry in checks.items()
+                ],
+                "measurements": [
+                    {
+                        "name": name,
+                        "nominal_mm": entry["nominal_mm"],
+                        "guidance": entry.get("guidance", ""),
+                    }
+                    for name, entry in measurements.items()
+                ],
+                "observations": [],
+                "outcomes": ["measured", "fail"],
+                "boundary": [
+                    "Recorded with zcad-core's scripts/record-print-day.py; "
+                    "zcad record-trial writes its answer files."
+                ],
+                "notes": None,
+            }
+        )
+    return prints, left_off
+
+
 def build_print_day(
     trials_root,
     output,
@@ -224,8 +332,10 @@ def build_print_day(
     feature_validator,
     stl_feature_validator,
     slicer=slice_models,
+    core_evidence=None,
 ):
-    """Slice every open trial and return the print-day data."""
+    """Slice every open trial, add zcad-core's open calibration coupons from
+    ``core_evidence`` when given, and return the print-day data."""
     slicer_profile = json.loads(slicer_profile_path.read_text(encoding="utf-8"))
     prints, left_off = [], []
     for folder in sorted(path for path in trials_root.iterdir() if path.is_dir()):
@@ -289,6 +399,7 @@ def build_print_day(
         prints.append(
             {
                 "id": trial_id,
+                "kind": "trial",
                 "title": trial["title"],
                 "purpose": trial["purpose"],
                 "source": str(path.relative_to(repository_root)),
@@ -310,6 +421,11 @@ def build_print_day(
             }
         )
 
+    if core_evidence is not None and (core_evidence / "coupons").is_dir():
+        coupons, coupons_left_off = open_coupons(core_evidence, output, printer_profile)
+        prints.extend(coupons)
+        left_off.extend(coupons_left_off)
+
     ordered = print_order(prints)
     return {
         "schema_version": PRINT_DAY_SCHEMA_VERSION,
@@ -325,7 +441,11 @@ def build_print_day(
         "filament_g": round(sum(item["filament_g"] for item in ordered), 1),
         "prints": ordered,
         "left_off": left_off,
-        "without_notes": [item["id"] for item in ordered if item["notes"] is None],
+        "without_notes": [
+            item["id"]
+            for item in ordered
+            if item["notes"] is None and item["kind"] == "trial"
+        ],
     }
 
 
@@ -340,6 +460,14 @@ def write_page(data, output):
     (output / "index.html").write_text(
         template.replace(DATA_MARKER, inlined), encoding="utf-8"
     )
+
+
+def duration(minutes):
+    """Minutes as the page shows them: "18 min" or "2 h 41 min"."""
+    minutes = round(minutes)
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60:02d} min"
 
 
 def run_print_day(
@@ -367,8 +495,22 @@ def run_print_day(
         type=Path,
         default=Path("profiles/slicers/bambu-studio-a1-mini-petg-catalog.json"),
     )
+    parser.add_argument(
+        "--core-evidence",
+        type=Path,
+        help="zcad-core's evidence/ for its calibration coupons "
+        "(default: beside the installed zcad_core)",
+    )
+    parser.add_argument(
+        "--no-coupons",
+        action="store_true",
+        help="Leave zcad-core's calibration coupons off the page",
+    )
     args = parser.parse_args(arguments)
     output = args.output.resolve()
+    core_evidence = (
+        None if args.no_coupons else (args.core_evidence or core_evidence_root())
+    )
     with redirect_stdout(sys.stderr):
         printer_profile = load_printer_profile(args.printer_profile)
     prepare_output(output)
@@ -384,11 +526,12 @@ def run_print_day(
         feature_validator=feature_validator,
         stl_feature_validator=stl_feature_validator,
         slicer=slicer,
+        core_evidence=core_evidence,
     )
     write_page(data, output)
     for number, item in enumerate(data["prints"], start=1):
         print(
-            f"{number}. {item['id']:<44} {item['minutes'] / 60:4.1f} h "
+            f"{number}. {item['id']:<44} {duration(item['minutes']):>12} "
             f"{item['filament_g']:6.1f} g  {len(item['plates'])} plate(s)"
         )
     for item in data["left_off"]:

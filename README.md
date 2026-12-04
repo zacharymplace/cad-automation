@@ -96,6 +96,13 @@ the trial (`watch`, `have`, `optional`, `after`). Pass `--printer-profile` and
 `--slicer-profile` for the A1. A trial that cannot go on the sheet is listed with
 why.
 
+zcad-core's open calibration coupons for the same printer go on the sheet too,
+first, read from the zcad-core checkout's `evidence/coupons/` (`--core-evidence`
+for another folder, `--no-coupons` to leave them off). Each coupon card asks
+zcad-core's checks as Pass or Fail and its measurements as readings in mm, with
+an outcome of measured or fail. A coupon already recorded is left off; one built
+for another printer, or not yet sliced in zcad-core, is listed with why.
+
 After the print day, save the copied answers to a file and record them:
 
 ```bash
@@ -108,6 +115,13 @@ its `trial.md` decision changes from "Pending" to the outcome and date, so it
 leaves the next print day. Nothing is recorded if any trial's answers are
 incomplete, name an outcome the trial does not allow, or answer an observation
 it does not ask for; a trial with no outcome yet is skipped.
+
+Coupons are recorded by zcad-core, not here. For each answered coupon,
+record-trial writes the answer document zcad-core's `scripts/record-print-day.py`
+reads into `answers-zcad-core/` beside the answers file (`--core-answers` for
+another folder) and prints the command to run in the zcad-core checkout: check
+its `--dry-run` plan, then run it without. A coupon answer with a check left
+unanswered, or measured with no reading, stops the whole recording.
 
 ## Outputs
 

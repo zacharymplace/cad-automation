@@ -66,15 +66,21 @@ def answer(outcome="revise", **observations):
 
 
 def record(tmp_path, data):
-    return record_answers(data, tmp_path / "trials", repository_root=tmp_path, now=NOW)
+    return record_answers(
+        data,
+        tmp_path / "trials",
+        repository_root=tmp_path,
+        core_answers=tmp_path / "answers-zcad-core",
+        now=NOW,
+    )
 
 
 def test_an_answered_trial_gets_a_result_and_leaves_print_day(tmp_path):
     trials(tmp_path, "tray-001")
 
-    recorded, skipped = record(tmp_path, answers(**{"trials/tray-001": answer()}))
+    done = record(tmp_path, answers(**{"trials/tray-001": answer()}))
 
-    assert recorded == ["trials/tray-001"] and skipped == []
+    assert done.trials == ["trials/tray-001"] and done.skipped == []
     folder = tmp_path / "trials/tray-001"
     result = json.loads((folder / "result.json").read_text())
     assert result["outcome"] == "revise"
@@ -98,12 +104,12 @@ def test_a_trial_without_an_outcome_is_skipped(tmp_path):
     trials(tmp_path, "tray-001", "caddy-001")
     unfinished = {**answer(), "outcome": None}
 
-    recorded, skipped = record(
+    done = record(
         tmp_path,
         answers(**{"trials/tray-001": answer(), "trials/caddy-001": unfinished}),
     )
 
-    assert recorded == ["trials/tray-001"] and skipped == ["trials/caddy-001"]
+    assert done.trials == ["trials/tray-001"] and done.skipped == ["trials/caddy-001"]
     assert read_trial(tmp_path / "trials/caddy-001")["open"] is True
 
 
@@ -143,3 +149,76 @@ def test_unknown_trials_and_other_files_are_refused(tmp_path):
         record(tmp_path, answers(**{"trials/../evidence": answer()}))
     with pytest.raises(AnswersError, match="not print-day answers"):
         record(tmp_path, {"kind": "something-else", "trials": {}})
+
+
+def coupon(disposition="measured", passed=True, value=4.42):
+    return {
+        "candidate_id": "a1-mini-petg-01",
+        "observations": {
+            "printed_cleanly": {"passed": passed, "notes": ""},
+            "features_open": {"passed": True, "notes": ""},
+        },
+        "measurements": {
+            "insert_pocket_1_diameter_mm": {"nominal_mm": 4.6, "value_mm": value},
+            "screw_hole_1_diameter_mm": {"nominal_mm": 3.4, "value_mm": None},
+        },
+        "disposition": disposition,
+        "operator_notes": "",
+    }
+
+
+def test_a_coupon_answer_is_written_for_zcad_core_to_record(tmp_path):
+    trials(tmp_path, "tray-001")
+    data = {
+        **answers(**{"trials/tray-001": answer()}),
+        "coupons": {"a1-mini-petg-01": coupon()},
+    }
+
+    done = record(tmp_path, data)
+
+    (path,) = done.coupon_files
+    assert path == tmp_path / "answers-zcad-core/a1-mini-petg-01.json"
+    assert json.loads(path.read_text()) == coupon()
+    assert done.trials == ["trials/tray-001"]
+
+
+def test_a_coupon_without_a_disposition_is_skipped(tmp_path):
+    trials(tmp_path)
+    data = {**answers(), "coupons": {"a1-mini-petg-01": coupon(disposition="")}}
+
+    done = record(tmp_path, data)
+
+    assert done.coupon_files == []
+    assert done.skipped == ["zcad-core/coupons/a1-mini-petg-01"]
+
+
+@pytest.mark.parametrize(
+    ("bad", "message"),
+    [
+        (coupon(passed=None), "check 'printed_cleanly' is not answered"),
+        (coupon(disposition="pass"), "is not measured or fail"),
+        (coupon(value=None), "measured, but no reading was taken"),
+        (coupon(value=-1), "is not a positive number"),
+    ],
+)
+def test_a_bad_coupon_answer_records_nothing(tmp_path, bad, message):
+    trials(tmp_path, "tray-001")
+    data = {
+        **answers(**{"trials/tray-001": answer()}),
+        "coupons": {"a1-mini-petg-01": bad},
+    }
+
+    with pytest.raises(AnswersError, match=message):
+        record(tmp_path, data)
+
+    assert not (tmp_path / "answers-zcad-core").exists()
+    assert read_trial(tmp_path / "trials/tray-001")["open"] is True
+
+
+def test_a_coupon_that_did_not_print_is_handed_on_without_readings(tmp_path):
+    trials(tmp_path)
+    data = {**answers(), "coupons": {"a1-mini-petg-01": coupon("fail", value=None)}}
+
+    (path,) = record(tmp_path, data).coupon_files
+
+    assert json.loads(path.read_text())["disposition"] == "fail"

@@ -10,6 +10,8 @@ import pytest
 from zcad.print_day import (
     DATA_MARKER,
     build_print_day,
+    duration,
+    open_coupons,
     prepare_output,
     print_order,
     read_notes,
@@ -306,3 +308,82 @@ def test_the_template_holds_the_data_marker_once():
     template = Path(__file__).parents[1] / "src/zcad/print_day_page.html"
 
     assert template.read_text().count(DATA_MARKER) == 1
+
+
+def write_coupon(
+    evidence, name, *, printer="test-printer", recorded=False, sliced=True
+):
+    folder = evidence / "coupons" / name
+    trial = folder / "trials" / "trial-001"
+    trial.mkdir(parents=True)
+    record = {"printer_profile_id": printer, "size_mm": [58.0, 42.6, 5.6]}
+    (folder / "coupon.json").write_text(json.dumps(record))
+    (trial / "observations.json").write_text(
+        json.dumps(
+            {"printed_cleanly": {"result": "pending", "guidance": "No warping."}}
+        )
+    )
+    pocket = {"nominal_mm": 4.6, "value_mm": None, "guidance": "Inside jaws."}
+    (trial / "measurements.json").write_text(json.dumps({"pocket_mm": pocket}))
+    if recorded:
+        (trial / "calibration-coupon-trial.json").write_text("{}")
+    if sliced:
+        (folder / "slice").mkdir()
+        (folder / "slice" / "plate_1.gcode").write_text("G1 X1 Y1 E1\n")
+        summary = {
+            "estimated_print_time_seconds": 1066,
+            "filament_used_g": 7.51,
+            "feature_type_times_seconds": {"Outer wall": 1066},
+            "applied_settings": {"enable_support": "0"},
+            "slicer_warning": "",
+        }
+        (folder / "slice" / "slice-summary.json").write_text(json.dumps(summary))
+
+
+def test_open_coupons_join_print_day_with_their_checks_and_readings(tmp_path):
+    evidence = tmp_path / "core" / "evidence"
+    write_coupon(evidence, "coupon-01")
+    write_coupon(evidence, "measured-01", recorded=True)
+    write_coupon(evidence, "other-01", printer="prusa-mk4")
+    write_coupon(evidence, "unsliced-01", sliced=False)
+    output = tmp_path / "print-day"
+    output.mkdir()
+
+    prints, left_off = open_coupons(evidence, output, PRINTER)
+
+    (coupon,) = prints
+    assert coupon["id"] == "zcad-core/coupons/coupon-01"
+    assert coupon["kind"] == "coupon" and coupon["coupon"] is True
+    assert coupon["outcomes"] == ["measured", "fail"]
+    assert coupon["checks"] == [{"name": "printed_cleanly", "guidance": "No warping."}]
+    assert coupon["measurements"] == [
+        {"name": "pocket_mm", "nominal_mm": 4.6, "guidance": "Inside jaws."}
+    ]
+    (plate,) = coupon["plates"]
+    assert plate["minutes"] == 18 and plate["filament_g"] == 7.5
+    assert plate["supports"] is False
+    assert (output / plate["gcode"]).read_text() == "G1 X1 Y1 E1\n"
+    assert {item["id"]: item["why"] for item in left_off} == {
+        "zcad-core/coupons/other-01": "built for prusa-mk4",
+        "zcad-core/coupons/unsliced-01": "is not sliced",
+    }
+
+
+def test_coupons_print_first_on_the_day(tmp_path):
+    write_design(tmp_path)
+    write_trial(tmp_path, "tray-001")
+    write_coupon(tmp_path / "core" / "evidence", "coupon-01")
+
+    data = build(tmp_path, core_evidence=tmp_path / "core" / "evidence")
+
+    assert [item["id"] for item in data["prints"]] == [
+        "zcad-core/coupons/coupon-01",
+        "trials/tray-001",
+    ]
+    assert data["without_notes"] == ["trials/tray-001"]
+
+
+def test_durations_read_like_the_page():
+    assert duration(18) == "18 min"
+    assert duration(161) == "2 h 41 min"
+    assert duration(60) == "1 h 00 min"

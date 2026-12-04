@@ -66,9 +66,13 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--spot);margin:0}
 .card .src{font:12px var(--f-mono);color:var(--ink-2);overflow-wrap:anywhere}
 .obs{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:8px 16px;margin:18px 0}
 .obs label{font:13px/1.35 var(--f-mono);padding-top:10px}
+.obs label small{display:block;font-size:12px;color:var(--ink-muted);margin-top:2px}
+.reading{display:flex;align-items:center;gap:10px;font:13px var(--f-mono);color:var(--ink-2)}
+input[type=number]{width:8.5em;font:16px var(--f-mono);color:var(--ink);background:var(--paper-2);border:1.5px solid var(--rule);border-radius:0;padding:9px 10px;min-height:44px}
+.outcome.pf{margin:0;flex-wrap:nowrap}.outcome.pf label{flex:0 1 6em}.outcome.pf span{font-size:14px;padding:10px 6px}
 textarea{width:100%;min-height:44px;font:16px/1.4 var(--f-body);color:var(--ink);background:var(--paper-2);
   border:1.5px solid var(--rule);border-radius:0;padding:9px 10px;resize:vertical}
-textarea:focus,button:focus-visible,input:focus-visible{outline:3px solid var(--spot);outline-offset:1px}
+input[type=number]:focus,textarea:focus,button:focus-visible,input:focus-visible{outline:3px solid var(--spot);outline-offset:1px}
 .outcome{display:flex;flex-wrap:wrap;gap:0;margin:8px 0 14px}
 .outcome label{flex:1 1 7em;position:relative}
 .outcome input{position:absolute;opacity:0}
@@ -106,7 +110,7 @@ footer{font:12px var(--f-mono);color:var(--ink-muted);padding:20px 0 40px}
   <div id="plates"></div>
 
   <h2><span class="side">Side B</span> At the bench</h2>
-  <p class="hint">Answer every observation, then choose the outcome. Answers stay in this browser until you clear them.</p>
+  <p class="hint">Answer every check and observation, take each reading, then choose the outcome. Answers stay in this browser until you clear them.</p>
   <div id="cards"></div>
 
   <div id="left"></div>
@@ -140,7 +144,9 @@ function save() {
   refresh();
 }
 function trial(id) {
-  return answers[id] ||= { printed: {}, observations: {}, outcome: null, notes: "" };
+  const t = (answers[id] ||= { printed: {}, observations: {}, outcome: null, notes: "" });
+  t.checks ||= {}; t.measurements ||= {};
+  return t;
 }
 function stamp(id) { trial(id).updated_at = new Date().toISOString(); }
 
@@ -155,13 +161,15 @@ function el(tag, attrs = {}, ...kids) {
 const hours = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`);
 const grams = (g) => Math.round(g) + " g";
 
+const count = (kind) => DATA.prints.filter((p) => p.kind === kind).length;
+
 function renderHead() {
   const plates = DATA.prints.reduce((n, p) => n + p.plates.length, 0);
   document.getElementById("cat").textContent =
     `PD-${DATA.source_commit || "local"} · print day · ${DATA.printer.name} · ` +
-    `${DATA.prints.length} trials · ${plates} plates · ${hours(DATA.minutes)} · ${grams(DATA.filament_g)} PETG`;
+    `${count("trial")} trials · ${count("coupon")} coupons · ${plates} plates · ${hours(DATA.minutes)} · ${grams(DATA.filament_g)} PETG`;
   document.getElementById("lede").textContent = DATA.prints.length
-    ? `${DATA.prints.length} open trials on the ${DATA.printer.name}: ${hours(DATA.minutes)} of printing and ${grams(DATA.filament_g)} of PETG, one plate per part.`
+    ? `${count("trial")} open trials and ${count("coupon")} calibration coupons on the ${DATA.printer.name}: ${hours(DATA.minutes)} of printing and ${grams(DATA.filament_g)} of PETG, one plate per part.`
     : "No open trial is ready to print.";
   document.getElementById("foot").textContent =
     `Generated ${DATA.generated_at} from commit ${DATA.source_commit || "unknown"} with slicer profile ${DATA.slicer_profile_id}. ` +
@@ -214,6 +222,28 @@ function renderCards() {
       el("h3", { text: p.title }), el("p", { text: p.purpose, style: "margin:0 0 6px" }),
       el("div", { class: "src", text: "Prints " + p.source }));
     const obs = el("div", { class: "obs" });
+    (p.checks || []).forEach((check, j) => {
+      const group = el("div", { class: "outcome pf", role: "radiogroup", "aria-label": check.name });
+      for (const [word, value] of [["pass", true], ["fail", false]]) {
+        const radio = el("input", { type: "radio", name: `c-${i}-${j}`, value: word });
+        radio.checked = t.checks[check.name] === value;
+        radio.addEventListener("change", () => { t.checks[check.name] = value; stamp(p.id); save(); });
+        group.append(el("label", {}, radio, el("span", { text: word })));
+      }
+      obs.append(el("label", { text: check.name.replaceAll("_", " ") }, el("small", { text: check.guidance })), group);
+    });
+    (p.measurements || []).forEach((m, j) => {
+      const fid = `m-${i}-${j}`;
+      const input = el("input", { type: "number", id: fid, inputmode: "decimal", step: "0.01", min: "0" });
+      if (t.measurements[m.name] != null) input.value = t.measurements[m.name];
+      input.addEventListener("input", () => {
+        const value = parseFloat(input.value);
+        if (Number.isFinite(value)) t.measurements[m.name] = value; else delete t.measurements[m.name];
+        stamp(p.id); save();
+      });
+      obs.append(el("label", { for: fid, text: m.name.replace(/_mm$/, "").replaceAll("_", " ") }, el("small", { text: m.guidance })),
+        el("div", { class: "reading" }, input, `mm · nominal ${m.nominal_mm}`));
+    });
     p.observations.forEach((name, j) => {
       const fid = `o-${i}-${j}`;
       const area = el("textarea", { id: fid, rows: "1" });
@@ -247,16 +277,31 @@ function renderLeft() {
   for (const item of DATA.left_off) box.append(el("div", { class: "off", text: `${item.id}: ${item.why}` }));
 }
 
+function coreAnswer(p, t) {
+  // zcad-core's record-print-day.py answer document, one per coupon
+  return {
+    candidate_id: p.candidate_id,
+    observations: Object.fromEntries(p.checks.map((c) => [c.name, { passed: t.checks[c.name] ?? null, notes: "" }])),
+    measurements: Object.fromEntries(p.measurements.map((m) => [m.name, {
+      nominal_mm: m.nominal_mm, value_mm: t.measurements[m.name] ?? null, guidance: m.guidance, notes: "" }])),
+    disposition: t.outcome || "", operator_notes: t.notes || "", printed: t.printed, updated_at: t.updated_at };
+}
+
 function exported() {
-  const trials = {};
+  const trials = {}, coupons = {};
   for (const p of DATA.prints) {
     const t = answers[p.id];
+    if (p.kind === "coupon") {
+      const touched = t && (t.outcome || Object.keys(t.checks || {}).length || Object.keys(t.measurements || {}).length || Object.values(t.printed).some(Boolean) || t.notes.trim());
+      if (touched) coupons[p.candidate_id] = coreAnswer(p, trial(p.id));
+      continue;
+    }
     const answered = t && (Object.values(t.printed).some(Boolean) || Object.values(t.observations).some((v) => v.trim()) || t.outcome || t.notes.trim());
     if (answered) trials[p.id] = t;
   }
   return { schema_version: "1.0", kind: "zcad-print-day-answers", generated_at: DATA.generated_at,
     source_commit: DATA.source_commit, printer_profile_id: DATA.printer.profile_id,
-    slicer_profile_id: DATA.slicer_profile_id, copied_at: new Date().toISOString(), trials };
+    slicer_profile_id: DATA.slicer_profile_id, copied_at: new Date().toISOString(), trials, coupons };
 }
 
 function refresh() {
@@ -265,7 +310,7 @@ function refresh() {
   const tally = document.getElementById("tally");
   tally.replaceChildren(
     el("span", {}, el("b", { text: `${plates.filter(Boolean).length}/${plates.length}` }), "plates printed"),
-    el("span", {}, el("b", { text: `${done}/${DATA.prints.length}` }), "trials answered"));
+    el("span", {}, el("b", { text: `${done}/${DATA.prints.length}` }), "cards answered"));
   document.getElementById("json").value = JSON.stringify(exported(), null, 2);
   document.getElementById("cleared").textContent = storage ? "" : "This browser is not keeping answers; copy them before closing.";
 }
