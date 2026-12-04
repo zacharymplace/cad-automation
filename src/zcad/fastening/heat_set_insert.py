@@ -1,6 +1,6 @@
 """Heat-set insert board-fastening backend."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol, cast
 
 import cadquery as cq
@@ -33,6 +33,7 @@ class HeatSetInsertPolicy(Protocol):
 
     board_fastener: str | None
     insert_boss_radial_wall_mm: float
+    hole_compensation_mm: float
 
 
 def derive_board_insert_boss_parameters(
@@ -78,6 +79,17 @@ def derive_board_insert_boss_parameters(
             boss_height_mm=boss_height_mm,
             radial_wall_mm=(policy.insert_boss_radial_wall_mm),
         )
+        if policy.hole_compensation_mm:
+            # The pocket and pilot are holes; the boss keeps its outside.
+            parameters = replace(
+                parameters,
+                pilot_hole_diameter_mm=(
+                    parameters.pilot_hole_diameter_mm + policy.hole_compensation_mm
+                ),
+                insert_pocket_diameter_mm=(
+                    parameters.insert_pocket_diameter_mm + policy.hole_compensation_mm
+                ),
+            )
         parameters.validate()
         derived.append(parameters)
 

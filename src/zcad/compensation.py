@@ -1,0 +1,136 @@
+"""A zcad-core compensation profile, applied to the fits this repository models.
+
+zcad-core pools the measured trials for one printer and material into a
+compensation profile (profiles/compensation/<printer>-<material>.json in the
+zcad-core checkout). Two of its figures change a fit modelled here:
+
+- ``hole_shortfall_mm``, how much smaller a hole prints than modelled,
+  measured on heat-set insert pockets and screw holes, is added to every
+  hole's diameter, clamped as zcad-core's enclosure builds clamp it;
+- ``side_gap_shortfall_mm``, how far a printed wall grows into the gap around
+  a part that is not printed (a board, a connector, a display), is added to
+  each side of such a clearance. A side is half a diameter, so it is clamped
+  to half the hole's range.
+
+A gap between two printed parts (a lid, a snap clip, a rail) is left alone:
+its figure is a joint profile's, which zcad-core's joint coupons measure.
+Nothing changes without a profile. A build that applies one writes
+<design>.compensation.json beside its parts: the profile's id, version, path
+and hash, the two figures used, every size it changed, from and to, and the
+parts built with them.
+"""
+
+import json
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from zcad_core.features.enclosure_model import HOLE_COMPENSATION_RANGE_MM
+from zcad_core.profiles import load_compensation_profile
+
+SIDE_GAP_RANGE_MM = tuple(bound / 2 for bound in HOLE_COMPENSATION_RANGE_MM)
+
+# A board-display enclosure's clearances around parts that are not printed.
+BOARD_DISPLAY_SIDE_GAPS = (
+    "internal_clearance_mm",
+    "connector_cutout_clearance_mm",
+    "display_window_clearance_mm",
+)
+
+# The fits a design type's parameters model, and which figure each takes. A
+# type that is not here (a coupon, which measures, among others) has none.
+DESIGN_FITS = {
+    "enclosure": {"mounting_hole_diameter": "hole"},
+}
+
+
+@dataclass(frozen=True)
+class Compensation:
+    """What a profile adds to a hole's diameter and to each side of a gap."""
+
+    hole_mm: float = 0.0
+    side_gap_mm: float = 0.0
+    profile: dict | None = None
+
+    def record(self, changes):
+        """What a build that applied this records in its metadata."""
+        return {
+            "profile": self.profile,
+            "hole_mm": self.hole_mm,
+            "side_gap_mm": self.side_gap_mm,
+            "changes": changes,
+        }
+
+
+def clamped(value, bounds):
+    low, high = bounds
+    return round(min(max(value, low), high), 2)
+
+
+def load_compensation(path):
+    """The compensation a zcad-core profile gives; refused if it has neither
+    a hole nor a side-gap figure."""
+    profile = load_compensation_profile(Path(path))
+    hole = profile.mean("hole_shortfall_mm")
+    side_gap = profile.mean("side_gap_shortfall_mm")
+    if hole is None and side_gap is None:
+        raise ValueError(f"{path} has neither a hole nor a side-gap figure")
+    return Compensation(
+        hole_mm=0.0 if hole is None else clamped(hole, HOLE_COMPENSATION_RANGE_MM),
+        side_gap_mm=(0.0 if side_gap is None else clamped(side_gap, SIDE_GAP_RANGE_MM)),
+        profile=profile.reference(),
+    )
+
+
+def change(name, before, after):
+    return {"parameter": name, "from": before, "to": after}
+
+
+def compensate_board_display(policy, compensation):
+    """A board-display enclosure policy with the compensation applied, and the
+    sizes it changed. Holes take it through the policy's hole_compensation_mm,
+    which every hole the enclosure models adds; the clearances around the
+    board, its connector and its display grow by the side gap."""
+    updates, changes = {}, []
+    if compensation.hole_mm:
+        before = policy.hole_compensation_mm
+        updates["hole_compensation_mm"] = round(before + compensation.hole_mm, 3)
+        changes.append(
+            change("hole_compensation_mm", before, updates["hole_compensation_mm"])
+        )
+    if compensation.side_gap_mm:
+        for name in BOARD_DISPLAY_SIDE_GAPS:
+            before = getattr(policy, name)
+            updates[name] = max(0.0, round(before + compensation.side_gap_mm, 3))
+            changes.append(change(name, before, updates[name]))
+    return replace(policy, **updates), changes
+
+
+def compensate_design(design, compensation):
+    """A design whose parameters model fits, with the compensation applied to
+    them, and the sizes it changed; any other design as it is."""
+    amounts = {"hole": compensation.hole_mm, "side_gap": compensation.side_gap_mm}
+    parameters = dict(design["parameters"])
+    changes = []
+    for name, figure in DESIGN_FITS.get(design["type"], {}).items():
+        if name in parameters and amounts[figure]:
+            before = parameters[name]
+            parameters[name] = round(before + amounts[figure], 3)
+            changes.append(change(name, before, parameters[name]))
+    return {**design, "parameters": parameters}, changes
+
+
+def write_compensation_record(output_directory, result, record):
+    """Write what a build's compensation changed beside the parts it built.
+    A build without one removes any record an earlier build left there, so a
+    record never describes parts it did not build."""
+    path = Path(output_directory) / f"{result.design_name}.compensation.json"
+    if record is None:
+        path.unlink(missing_ok=True)
+        return None
+    document = {
+        "design": result.design_name,
+        **record,
+        "parts": [part.stem for part in result.parts],
+    }
+    path.write_text(json.dumps(document, indent=2) + "\n")
+    return path

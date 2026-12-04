@@ -32,6 +32,7 @@ class PrintedStandoffPolicy(Protocol):
 
     standoff_radial_wall_mm: float
     standoff_hole_clearance_mm: float | None
+    hole_compensation_mm: float
 
 
 def derive_board_standoff_parameters(
@@ -74,7 +75,9 @@ def derive_board_standoff_parameters(
         else recommended_clearance_mm
     )
 
-    hole_with_clearance_mm = hole_diameter_mm + resolved_clearance_mm
+    hole_with_clearance_mm = (
+        hole_diameter_mm + resolved_clearance_mm + policy.hole_compensation_mm
+    )
     outer_diameter_mm = hole_with_clearance_mm + 2 * policy.standoff_radial_wall_mm
 
     body_bottom_z_mm = -enclosure_parameters.height / 2

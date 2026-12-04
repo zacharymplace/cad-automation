@@ -22,6 +22,7 @@ class ExamplePolicy:
 
     standoff_radial_wall_mm: float = 1.5
     standoff_hole_clearance_mm: float | None = None
+    hole_compensation_mm: float = 0.0
     board_fastener: str | None = "m2"
     insert_boss_radial_wall_mm: float = 1.8
 

@@ -1,0 +1,188 @@
+"""A zcad-core compensation profile applied to this repository's fits."""
+
+import json
+from dataclasses import replace
+
+import pytest
+from zcad_core.profiles.compensation import COMPENSATION_SCHEMA_VERSION
+
+from zcad.compensation import (
+    Compensation,
+    compensate_board_display,
+    compensate_design,
+    load_compensation,
+)
+from zcad.designs import parse_board_display_design
+from zcad.generators.board_display_enclosure import (
+    BoardDisplayEnclosureParameters,
+    BoardFasteningStrategy,
+    analyze_board_display_enclosure_fit,
+    build_board_display_enclosure_result,
+)
+
+PICO2 = parse_board_display_design({"schema_version": "1", "product": "PICO2_OLED"})
+
+
+def write_profile(tmp_path, **means):
+    path = tmp_path / "test-printer-petg.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": COMPENSATION_SCHEMA_VERSION,
+                "profile_id": "test-printer-petg",
+                "version": 2,
+                "figures": {
+                    figure: {"mean_mm": mean, "stdev_mm": 0.01, "samples": 3}
+                    for figure, mean in means.items()
+                },
+            }
+        )
+    )
+    return path
+
+
+def test_a_profile_gives_its_hole_and_side_gap_figures_with_its_reference(tmp_path):
+    path = write_profile(tmp_path, hole_shortfall_mm=0.184, side_gap_shortfall_mm=0.07)
+
+    compensation = load_compensation(path)
+
+    assert compensation.hole_mm == 0.18 and compensation.side_gap_mm == 0.07
+    assert compensation.profile["profile_id"] == "test-printer-petg"
+    assert compensation.profile["version"] == 2
+    assert len(compensation.profile["sha256"]) == 64
+
+
+def test_a_figure_beyond_reason_is_clamped_and_a_missing_one_is_zero(tmp_path):
+    clamped = load_compensation(write_profile(tmp_path, hole_shortfall_mm=1.6))
+
+    assert clamped.hole_mm == 1.0 and clamped.side_gap_mm == 0.0
+    side = load_compensation(write_profile(tmp_path, side_gap_shortfall_mm=0.9))
+    assert side.side_gap_mm == 0.5
+
+
+def test_a_profile_with_neither_figure_is_refused(tmp_path):
+    path = write_profile(tmp_path, vertical_play_shortfall_mm=0.1)
+
+    with pytest.raises(ValueError, match="neither a hole nor a side-gap figure"):
+        load_compensation(path)
+
+
+def test_a_board_display_policy_takes_holes_and_side_gaps(tmp_path):
+    policy = BoardDisplayEnclosureParameters(label="PICO2_OLED")
+
+    compensated, changes = compensate_board_display(
+        policy, Compensation(hole_mm=0.2, side_gap_mm=0.1)
+    )
+
+    assert compensated.hole_compensation_mm == 0.2
+    assert compensated.internal_clearance_mm == 2.1
+    assert compensated.connector_cutout_clearance_mm == 0.6
+    assert compensated.display_window_clearance_mm == 0.6
+    # Gaps between two printed parts wait for a joint profile.
+    assert compensated.lid_clearance_mm == policy.lid_clearance_mm
+    assert compensated.snap_clip_clearance_mm == policy.snap_clip_clearance_mm
+    assert [entry["parameter"] for entry in changes] == [
+        "hole_compensation_mm",
+        "internal_clearance_mm",
+        "connector_cutout_clearance_mm",
+        "display_window_clearance_mm",
+    ]
+
+
+def test_no_compensation_changes_nothing():
+    policy = BoardDisplayEnclosureParameters(label="PICO2_OLED")
+
+    assert compensate_board_display(policy, Compensation()) == (policy, [])
+
+
+def test_printed_standoff_holes_grow_and_the_fastening_check_expects_them():
+    plain = build_board_display_enclosure_result(PICO2)
+    policy, _ = compensate_board_display(plain.policy, Compensation(hole_mm=0.2))
+
+    build = build_board_display_enclosure_result(PICO2, policy)
+
+    for before, after in zip(
+        plain.standoff_parameters, build.standoff_parameters, strict=True
+    ):
+        assert after.hole_diameter_mm == pytest.approx(before.hole_diameter_mm + 0.2)
+    assert build.enclosure_parameters.mounting_hole_diameter == pytest.approx(
+        plain.enclosure_parameters.mounting_hole_diameter + 0.2
+    )
+    findings = analyze_board_display_enclosure_fit(build).findings
+    assert findings == analyze_board_display_enclosure_fit(plain).findings
+    # The check reads the policy: told no compensation, it finds the holes off.
+    unaware = replace(build, policy=plain.policy)
+    assert len(analyze_board_display_enclosure_fit(unaware).findings) > len(findings)
+
+
+def test_insert_pockets_and_pilots_grow_and_the_boss_keeps_its_outside():
+    heat_set = BoardDisplayEnclosureParameters(
+        label="PICO2_OLED",
+        internal_clearance_mm=5.0,
+        board_fastening_strategy=BoardFasteningStrategy.HEAT_SET_INSERT,
+        board_fastener="M2",
+    )
+    plain = build_board_display_enclosure_result(PICO2, heat_set)
+    policy, _ = compensate_board_display(heat_set, Compensation(hole_mm=0.15))
+
+    build = build_board_display_enclosure_result(PICO2, policy)
+
+    for boss in build.insert_boss_parameters:
+        assert boss.insert_pocket_diameter_mm == pytest.approx(3.35)
+        assert boss.pilot_hole_diameter_mm == pytest.approx(1.75)
+        assert boss.boss_outer_diameter_mm == pytest.approx(
+            plain.insert_boss_parameters[0].boss_outer_diameter_mm
+        )
+    findings = analyze_board_display_enclosure_fit(build).findings
+    assert findings == analyze_board_display_enclosure_fit(plain).findings
+
+
+def test_a_hole_compensation_beyond_zcad_cores_range_is_refused():
+    with pytest.raises(ValueError, match="hole_compensation_mm must be from"):
+        BoardDisplayEnclosureParameters(hole_compensation_mm=1.5).validate()
+
+
+def test_a_design_takes_compensation_only_where_its_type_models_a_fit():
+    enclosure = {"type": "enclosure", "parameters": {"mounting_hole_diameter": 3.2}}
+    coupon = {"type": "tolerance_coupon", "parameters": {"hole_diameter": 3.2}}
+    compensation = Compensation(hole_mm=0.2, side_gap_mm=0.1)
+
+    compensated, changes = compensate_design(enclosure, compensation)
+
+    assert compensated["parameters"]["mounting_hole_diameter"] == 3.4
+    assert changes == [{"parameter": "mounting_hole_diameter", "from": 3.2, "to": 3.4}]
+    assert enclosure["parameters"]["mounting_hole_diameter"] == 3.2
+    # A coupon measures; it is never compensated.
+    assert compensate_design(coupon, compensation) == (coupon, [])
+
+
+def test_a_compensated_build_writes_its_record_and_a_plain_one_removes_it(
+    tmp_path, capsys
+):
+    from zcad.cli import main
+
+    profile = write_profile(
+        tmp_path, hole_shortfall_mm=0.18, side_gap_shortfall_mm=0.06
+    )
+    design = tmp_path / "pico2.json"
+    design.write_text(json.dumps({"schema_version": "1", "product": "PICO2_OLED"}))
+    output = tmp_path / "out"
+    build = ["zcad", "design", "build", str(design), "--output", str(output)]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("sys.argv", [*build, "--compensation-profile", str(profile)])
+        main()
+    record = json.loads((output / "pico2-oled.compensation.json").read_text())
+
+    assert record["profile"]["profile_id"] == "test-printer-petg"
+    assert record["hole_mm"] == 0.18 and record["side_gap_mm"] == 0.06
+    assert {"parameter": "hole_compensation_mm", "from": 0.0, "to": 0.18} in record[
+        "changes"
+    ]
+    assert record["parts"] == ["pico2-oled-body", "pico2-oled-lid"]
+    assert "Compensation record:" in capsys.readouterr().out
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("sys.argv", build)
+        main()
+    assert not (output / "pico2-oled.compensation.json").exists()

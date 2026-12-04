@@ -30,6 +30,7 @@ class BoardFasteningVerificationPolicy(Protocol):
 
     standoff_radial_wall_mm: float
     standoff_hole_clearance_mm: float | None
+    hole_compensation_mm: float
 
     board_fastener: str | None
     insert_boss_radial_wall_mm: float
@@ -249,7 +250,9 @@ def analyze_printed_standoff_fit(
         else recommended_clearance_mm
     )
 
-    expected_hole_diameter_mm = hole_diameter_mm + resolved_clearance_mm
+    expected_hole_diameter_mm = (
+        hole_diameter_mm + resolved_clearance_mm + build.policy.hole_compensation_mm
+    )
     expected_outer_diameter_mm = (
         expected_hole_diameter_mm + 2 * build.policy.standoff_radial_wall_mm
     )
@@ -328,12 +331,12 @@ def analyze_heat_set_insert_fit(
         checks = (
             (
                 "mounting_pilot_hole_diameter",
-                fastener.tap_hole_mm,
+                fastener.tap_hole_mm + build.policy.hole_compensation_mm,
                 parameters.pilot_hole_diameter_mm,
             ),
             (
                 "mounting_insert_pocket_diameter",
-                insert_diameter_mm,
+                insert_diameter_mm + build.policy.hole_compensation_mm,
                 parameters.insert_pocket_diameter_mm,
             ),
             (

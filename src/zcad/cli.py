@@ -29,6 +29,12 @@ from zcad.assemblies.board_display import (
 )
 from zcad.bundle import build_bundle
 from zcad.bundle_manifest import verify_bundle
+from zcad.compensation import (
+    compensate_board_display,
+    compensate_design,
+    load_compensation,
+    write_compensation_record,
+)
 from zcad.designs import (
     build_board_display_design,
     load_board_display_design,
@@ -36,6 +42,7 @@ from zcad.designs import (
 )
 from zcad.feature_validation import feature_checks
 from zcad.generators.board_display_enclosure import (
+    BoardDisplayEnclosureParameters,
     analyze_board_display_enclosure_fit,
     build_board_display_enclosure,
     build_board_display_enclosure_result,
@@ -300,6 +307,28 @@ def generate_parts(
     raise ValueError(f"Unsupported design type: {design_type}")
 
 
+COMPENSATION_PROFILE_HELP = (
+    "a zcad-core compensation profile for this printer and material: its "
+    "measured hole shortfall is added to every hole, and its side gap to each "
+    "side of a clearance around a part that is not printed; without it, "
+    "nothing changes"
+)
+
+
+def report_compensation(compensation, changes) -> None:
+    """Say what a compensation profile changed in this build."""
+    profile = compensation.profile
+    print(
+        f"Compensation: {profile['profile_id']} version {profile['version']} "
+        f"(holes {compensation.hole_mm:+.2f} mm, "
+        f"side gaps {compensation.side_gap_mm:+.2f} mm)"
+    )
+    if not changes:
+        print("  No fit in this design takes it; built as modelled.")
+    for entry in changes:
+        print(f"  {entry['parameter']}: {entry['from']} -> {entry['to']}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the command-line parser."""
     parser = argparse.ArgumentParser(
@@ -327,6 +356,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--material-profile",
         type=Path,
         default=Path("profiles/materials/petg.json"),
+    )
+
+    parser.add_argument(
+        "--compensation-profile",
+        type=Path,
+        help=COMPENSATION_PROFILE_HELP,
     )
 
     return parser
@@ -482,6 +517,11 @@ def _build_design_command_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("profiles/materials/petg.json"),
     )
+    parser.add_argument(
+        "--compensation-profile",
+        type=Path,
+        help=COMPENSATION_PROFILE_HELP,
+    )
     return parser
 
 
@@ -494,7 +534,16 @@ def _run_design_build_command(
     args = _build_design_command_parser().parse_args(arguments)
 
     design = load_board_display_design(args.design)
-    parts = build_board_display_enclosure(design)
+    policy = BoardDisplayEnclosureParameters(label=design.product)
+    record = None
+
+    if args.compensation_profile is not None:
+        compensation = load_compensation(args.compensation_profile)
+        policy, changes = compensate_board_display(policy, compensation)
+        report_compensation(compensation, changes)
+        record = compensation.record(changes)
+
+    parts = build_board_display_enclosure(design, policy)
 
     printer_profile = load_printer_profile(args.printer_profile)
     material_profile = load_material_profile(args.material_profile)
@@ -534,6 +583,9 @@ def _run_design_build_command(
 
     print(f"Generated: {result.design_name}")
     print(f"Part count: {len(result.parts)}")
+    path = write_compensation_record(args.output, result, record)
+    if path is not None:
+        print(f"Compensation record: {path}")
 
     for part in result.parts:
         bounds_x, bounds_y, bounds_z = part.bounds_mm
@@ -806,6 +858,14 @@ def run(
 
     args = build_parser().parse_args(arguments)
     design = read_design(args.design)
+    record = None
+
+    if args.compensation_profile is not None:
+        compensation = load_compensation(args.compensation_profile)
+        design, changes = compensate_design(design, compensation)
+        report_compensation(compensation, changes)
+        record = compensation.record(changes)
+
     parts = generate_parts(design)
     expected_parts = tuple(parts)
 
@@ -841,6 +901,9 @@ def run(
 
     print(f"Generated: {result.design_name}")
     print(f"Part count: {len(result.parts)}")
+    path = write_compensation_record(args.output, result, record)
+    if path is not None:
+        print(f"Compensation record: {path}")
 
     for part in result.parts:
         bounds_x, bounds_y, bounds_z = part.bounds_mm

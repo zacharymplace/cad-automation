@@ -19,6 +19,7 @@ from zcad_core.features import (
     InsertBossParameters,
     PcbStandoffParameters,
 )
+from zcad_core.features.enclosure_model import HOLE_COMPENSATION_RANGE_MM
 
 from zcad.designs import (
     BoardDisplayDesign,
@@ -114,6 +115,10 @@ class BoardDisplayEnclosureParameters:
     mounting_hole_diameter_mm: float = 3.2
     mounting_hole_edge_offset_mm: float = 7.0
 
+    # Added to every hole the enclosure models (standoff screw holes, insert
+    # pockets and pilots, mounting holes); a compensation profile sets it.
+    hole_compensation_mm: float = 0.0
+
     label: str = "Z$ CAD"
     label_size_mm: float = 6.0
     label_height_mm: float = 0.6
@@ -170,6 +175,11 @@ class BoardDisplayEnclosureParameters:
         ):
             raise ValueError("standoff_hole_clearance_mm must not be negative")
 
+        low, high = HOLE_COMPENSATION_RANGE_MM
+
+        if not low <= self.hole_compensation_mm <= high:
+            raise ValueError(f"hole_compensation_mm must be from {low} to {high} mm")
+
         if not self.label.strip():
             raise ValueError("label must not be empty")
 
@@ -216,6 +226,9 @@ def _resolve_enclosure_build_inputs(
         connector_cutout_clearance_mm=(policy.connector_cutout_clearance_mm),
     )
 
+    mounting_hole_diameter_mm = (
+        policy.mounting_hole_diameter_mm + policy.hole_compensation_mm
+    )
     width_mm = specification.inner_width_mm + 2 * policy.wall_mm
     depth_mm = specification.inner_depth_mm + 2 * policy.wall_mm
     height_mm = specification.inner_height_mm + policy.floor_mm
@@ -223,13 +236,13 @@ def _resolve_enclosure_build_inputs(
     mounting_hole_spacing_x_mm = _mounting_hole_spacing(
         outer_size_mm=width_mm,
         wall_mm=policy.wall_mm,
-        hole_diameter_mm=(policy.mounting_hole_diameter_mm),
+        hole_diameter_mm=mounting_hole_diameter_mm,
         edge_offset_mm=(policy.mounting_hole_edge_offset_mm),
     )
     mounting_hole_spacing_y_mm = _mounting_hole_spacing(
         outer_size_mm=depth_mm,
         wall_mm=policy.wall_mm,
-        hole_diameter_mm=(policy.mounting_hole_diameter_mm),
+        hole_diameter_mm=mounting_hole_diameter_mm,
         edge_offset_mm=(policy.mounting_hole_edge_offset_mm),
     )
 
@@ -251,7 +264,7 @@ def _resolve_enclosure_build_inputs(
         cable_slot_bottom_offset=(
             specification.cable_bottom_z_mm - specification.bottom_z_mm
         ),
-        mounting_hole_diameter=(policy.mounting_hole_diameter_mm),
+        mounting_hole_diameter=mounting_hole_diameter_mm,
         mounting_hole_spacing_x=(mounting_hole_spacing_x_mm),
         mounting_hole_spacing_y=(mounting_hole_spacing_y_mm),
         label=policy.label,

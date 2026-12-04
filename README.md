@@ -54,6 +54,41 @@ minutes and writes a receipt outside the repository:
 See [designs/local-ci.md](designs/local-ci.md). GitHub only stores the source;
 nothing runs there.
 
+## Compensate for a printer
+
+zcad-core pools measured coupon trials for one printer and material into a
+compensation profile (`profiles/compensation/<printer>-<material>.json` in the
+zcad-core checkout). None exists until zcad-core's coupon trials for that printer
+and material are measured. Give one to a build and the enclosure is modelled for
+that printer:
+
+```bash
+zcad design build designs/board-display/pico2-oled.example.json \
+  --compensation-profile ../zcad-core/profiles/compensation/bambu-lab-a1-mini-petg.json
+zcad designs/electronics/default-enclosure.json \
+  --compensation-profile ../zcad-core/profiles/compensation/bambu-lab-a1-mini-petg.json
+```
+
+- The profile's hole shortfall is added to every hole: screw holes, printed
+  standoff holes, heat-set insert pockets and their pilots. An insert boss keeps
+  its outside diameter. It is clamped to zcad-core's range, −0.2 to 1.0 mm.
+- Its side-gap figure is added to each side of a clearance around a part that is
+  not printed. On a board-display enclosure that means the board, its connector
+  cutout and its display window. A side is half a diameter, so this figure is
+  clamped to −0.1 to 0.5 mm.
+- Gaps between two printed parts (a lid, a snap clip) are left alone. Their figure
+  belongs to a joint profile, not this one.
+- Coupons are never compensated: they are what does the measuring.
+
+The build prints each size it changed, from and to. It writes
+`<design>.compensation.json` beside the parts, recording the profile's id,
+version, path and SHA-256, the figures used, the changes and the parts. The fit
+checks expect the compensated sizes. A build without a profile changes nothing
+and removes any record an earlier build left in that folder.
+
+For now only the two build commands take a profile. `verify-fit`, `analyze`,
+bundles, `slice-catalog` and the print day still build as modelled.
+
 ## Slice for a printer
 
 Slice every catalog design for a Bambu Lab printer with Bambu Studio (installed

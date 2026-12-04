@@ -232,6 +232,7 @@ def test_cli_captures_part_contract_before_exporter_can_mutate_it():
         printer_profile=None,
         material_profile=None,
         output=Path("exports"),
+        compensation_profile=None,
     )
 
     def exporter(request):
@@ -249,6 +250,7 @@ def test_cli_captures_part_contract_before_exporter_can_mutate_it():
         ExportRequest=SimpleNamespace,
         feature_checks=lambda **kwargs: [],
         export_parts=exporter,
+        write_compensation_record=lambda output, result, record: None,
     )
     assert run(["design.json"]) == ("planter", "saucer")
 
