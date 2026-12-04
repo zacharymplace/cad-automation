@@ -151,12 +151,13 @@ def test_unknown_trials_and_other_files_are_refused(tmp_path):
         record(tmp_path, {"kind": "something-else", "trials": {}})
 
 
-def coupon(disposition="measured", passed=True, value=4.42):
+def coupon(disposition="measured", passed=True, value=4.42, tongue=None):
     return {
         "candidate_id": "a1-mini-petg-01",
         "observations": {
             "printed_cleanly": {"passed": passed, "notes": ""},
             "features_open": {"passed": True, "notes": ""},
+            "tongue_1_percent": {"passed": tongue, "notes": ""},
         },
         "measurements": {
             "insert_pocket_1_diameter_mm": {"nominal_mm": 4.6, "value_mm": value},
@@ -197,7 +198,8 @@ def test_a_coupon_without_a_disposition_is_skipped(tmp_path):
     [
         (coupon(passed=None), "check 'printed_cleanly' is not answered"),
         (coupon(disposition="pass"), "is not measured or fail"),
-        (coupon(value=None), "measured, but no reading was taken"),
+        (coupon(value=None), "measured, but no reading was taken and no tongue"),
+        (coupon(tongue="yes"), "tongue 'tongue_1_percent' is not pass, fail or"),
         (coupon(value=-1), "is not a positive number"),
     ],
 )
@@ -222,3 +224,18 @@ def test_a_coupon_that_did_not_print_is_handed_on_without_readings(tmp_path):
     (path,) = record(tmp_path, data).coupon_files
 
     assert json.loads(path.read_text())["disposition"] == "fail"
+
+
+def test_a_tested_tongue_stands_in_for_a_reading(tmp_path):
+    trials(tmp_path)
+    data = {
+        **answers(),
+        "coupons": {"a1-mini-petg-01": coupon(value=None, tongue=True)},
+    }
+
+    (path,) = record(tmp_path, data).coupon_files
+
+    assert json.loads(path.read_text())["observations"]["tongue_1_percent"] == {
+        "passed": True,
+        "notes": "",
+    }

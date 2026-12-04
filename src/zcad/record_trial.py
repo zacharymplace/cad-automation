@@ -18,9 +18,10 @@ whose scripts/record-print-day.py completes the coupon trial and says what
 the compensation profile becomes. This writes one answer document per
 answered coupon in the form that script reads, into a folder beside the
 answers file, and prints the command to run in the zcad-core checkout. A
-coupon's answer is refused, with nothing written, if a check is unanswered,
-its disposition is not "measured" or "fail", or it is "measured" with no
-reading or with a reading that is not a positive number.
+coupon's answer is refused, with nothing written, if one of its two checks is
+unanswered, its disposition is not "measured" or "fail", or it is "measured"
+with neither a reading nor a tested tongue, or with a reading that is not a
+positive number. A tongue left unanswered is recorded by zcad-core as skipped.
 """
 
 import argparse
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from zcad.print_day import core_evidence_root, read_trial
+from zcad.print_day import REQUIRED_COUPON_CHECKS, core_evidence_root, read_trial
 
 ANSWERS_KIND = "zcad-print-day-answers"
 RESULT_SCHEMA_VERSION = "1.0"
@@ -58,9 +59,17 @@ def check_coupon(candidate_id, answer):
         problems.append(
             f"disposition {answer['disposition']!r} is not measured or fail"
         )
-    for name, entry in answer.get("observations", {}).items():
-        if not isinstance(entry.get("passed"), bool):
+    observations = answer.get("observations", {})
+    for name in sorted(REQUIRED_COUPON_CHECKS):
+        if not isinstance(observations.get(name, {}).get("passed"), bool):
             problems.append(f"check {name!r} is not answered")
+    tested = []
+    for name, entry in observations.items():
+        passed = entry.get("passed")
+        if name not in REQUIRED_COUPON_CHECKS and passed is not None:
+            if not isinstance(passed, bool):
+                problems.append(f"tongue {name!r} is not pass, fail or skipped")
+            tested.append(name)
     readings = {
         name: entry.get("value_mm")
         for name, entry in answer.get("measurements", {}).items()
@@ -69,8 +78,8 @@ def check_coupon(candidate_id, answer):
     for name, value in readings.items():
         if not isinstance(value, int | float) or isinstance(value, bool) or value <= 0:
             problems.append(f"reading {name!r} is not a positive number")
-    if answer["disposition"] == "measured" and not readings:
-        problems.append("measured, but no reading was taken")
+    if answer["disposition"] == "measured" and not readings and not tested:
+        problems.append("measured, but no reading was taken and no tongue tested")
     return [f"zcad-core/coupons/{candidate_id}: {problem}" for problem in problems]
 
 

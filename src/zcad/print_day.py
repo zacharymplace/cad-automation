@@ -40,6 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import cadquery as cq
+from zcad_core.features.calibration_coupon import CHECKS as COUPON_CHECKS
 from zcad_core.printing.bambu import slice_models
 
 from zcad.slice_catalog import slice_design, slice_part, sliced_entry, solid, too_big
@@ -48,6 +49,8 @@ PRINT_DAY_SCHEMA_VERSION = "1.0"
 PAGE_TEMPLATE = Path(__file__).with_name("print_day_page.html")
 DATA_MARKER = "/*PRINT_DAY_DATA*/null"
 NOTE_FIELDS = {"watch": list, "have": list, "optional": bool, "after": str}
+# A coupon's own checks must be answered; its tongues may be left untested.
+REQUIRED_COUPON_CHECKS = frozenset(name for name, _ in COUPON_CHECKS)
 
 
 def sections(markdown):
@@ -296,7 +299,11 @@ def open_coupons(evidence_root, output, printer_profile):
                     }
                 ],
                 "checks": [
-                    {"name": name, "guidance": entry.get("guidance", "")}
+                    {
+                        "name": name,
+                        "guidance": entry.get("guidance", ""),
+                        "skippable": name not in REQUIRED_COUPON_CHECKS,
+                    }
                     for name, entry in checks.items()
                 ],
                 "measurements": [

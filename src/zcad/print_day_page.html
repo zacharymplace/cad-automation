@@ -110,7 +110,7 @@ footer{font:12px var(--f-mono);color:var(--ink-muted);padding:20px 0 40px}
   <div id="plates"></div>
 
   <h2><span class="side">Side B</span> At the bench</h2>
-  <p class="hint">Answer every check and observation, take each reading, then choose the outcome. Answers stay in this browser until you clear them.</p>
+  <p class="hint">Answer every check and observation (a tongue you did not bend is a skip), take each reading, then choose the outcome. Answers stay in this browser until you clear them.</p>
   <div id="cards"></div>
 
   <div id="left"></div>
@@ -224,7 +224,9 @@ function renderCards() {
     const obs = el("div", { class: "obs" });
     (p.checks || []).forEach((check, j) => {
       const group = el("div", { class: "outcome pf", role: "radiogroup", "aria-label": check.name });
-      for (const [word, value] of [["pass", true], ["fail", false]]) {
+      const choices = [["pass", true], ["fail", false]];
+      if (check.skippable) choices.push(["skip", null]);
+      for (const [word, value] of choices) {
         const radio = el("input", { type: "radio", name: `c-${i}-${j}`, value: word });
         radio.checked = t.checks[check.name] === value;
         radio.addEventListener("change", () => { t.checks[check.name] = value; stamp(p.id); save(); });

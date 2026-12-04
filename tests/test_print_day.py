@@ -318,11 +318,15 @@ def write_coupon(
     trial.mkdir(parents=True)
     record = {"printer_profile_id": printer, "size_mm": [58.0, 42.6, 5.6]}
     (folder / "coupon.json").write_text(json.dumps(record))
-    (trial / "observations.json").write_text(
-        json.dumps(
-            {"printed_cleanly": {"result": "pending", "guidance": "No warping."}}
-        )
-    )
+    checks = {
+        "printed_cleanly": {"result": "pending", "guidance": "No warping."},
+        "tongue_1_percent": {
+            "result": "pending",
+            "guidance": "Bend it.",
+            "strain": 0.01,
+        },
+    }
+    (trial / "observations.json").write_text(json.dumps(checks))
     pocket = {"nominal_mm": 4.6, "value_mm": None, "guidance": "Inside jaws."}
     (trial / "measurements.json").write_text(json.dumps({"pocket_mm": pocket}))
     if recorded:
@@ -355,7 +359,10 @@ def test_open_coupons_join_print_day_with_their_checks_and_readings(tmp_path):
     assert coupon["id"] == "zcad-core/coupons/coupon-01"
     assert coupon["kind"] == "coupon" and coupon["coupon"] is True
     assert coupon["outcomes"] == ["measured", "fail"]
-    assert coupon["checks"] == [{"name": "printed_cleanly", "guidance": "No warping."}]
+    assert coupon["checks"] == [
+        {"name": "printed_cleanly", "guidance": "No warping.", "skippable": False},
+        {"name": "tongue_1_percent", "guidance": "Bend it.", "skippable": True},
+    ]
     assert coupon["measurements"] == [
         {"name": "pocket_mm", "nominal_mm": 4.6, "guidance": "Inside jaws."}
     ]
