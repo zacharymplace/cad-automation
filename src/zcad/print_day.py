@@ -50,6 +50,7 @@ from zcad_core.features.benchmark_boat_trial import CHECKS as BOAT_CHECKS
 from zcad_core.features.calibration_coupon import CHECKS as COUPON_CHECKS
 from zcad_core.printing.bambu import slice_models
 
+from zcad.compensation import compensate_design, load_compensation_for_slicer
 from zcad.slice_catalog import slice_design, slice_part, sliced_entry, solid, too_big
 
 PRINT_DAY_SCHEMA_VERSION = "1.0"
@@ -390,10 +391,14 @@ def build_print_day(
     slicer=slice_models,
     core=None,
     core_data=None,
+    compensation=None,
 ):
     """Slice every open trial, add the zcad-core checkout ``core``'s ready
     prints when given (from ``core_data``, or zcad-core's own
-    build-print-day.py), and return the print-day data."""
+    build-print-day.py), and return the print-day data. With a
+    ``compensation``, every trial that prints a design is built compensated;
+    an evidence package is frozen and zcad-core slices its own, so neither
+    is."""
     slicer_profile = json.loads(slicer_profile_path.read_text(encoding="utf-8"))
     prints, left_off = [], []
     for folder in sorted(path for path in trials_root.iterdir() if path.is_dir()):
@@ -416,10 +421,15 @@ def build_print_day(
         kind, path = source
         target = output / folder.name
         print(f"Slicing {trial_id}…", file=sys.stderr, flush=True)
+        changes = None
         try:
             if kind == "design":
+                record = None
                 with redirect_stdout(sys.stderr):
                     design = read_design(path)
+                    if compensation is not None:
+                        design, changes = compensate_design(design, compensation)
+                        record = compensation.record(changes) if changes else None
                     parts = generate_parts(design)
                 entry = slice_design(
                     design,
@@ -432,6 +442,7 @@ def build_print_day(
                     stl_feature_validator=stl_feature_validator,
                     repository_root=repository_root,
                     slicer=slicer,
+                    compensation_record=record,
                 )
                 coupon = "coupon" in design["type"]
             else:
@@ -462,6 +473,9 @@ def build_print_day(
                 "purpose": trial["purpose"],
                 "source": str(path.relative_to(repository_root)),
                 "coupon": coupon,
+                # The sizes a compensation profile changed: None when there
+                # is no profile, or the print cannot take one (a package).
+                "compensation": changes,
                 "minutes": entry["minutes"],
                 "filament_g": entry["filament_g"],
                 "plates": [
@@ -498,6 +512,7 @@ def build_print_day(
             "bed_mm": printer_profile["build_volume_mm"],
         },
         "slicer_profile_id": slicer_profile["profile_id"],
+        "compensation": None if compensation is None else compensation.summary(),
         "minutes": sum(item["minutes"] for item in ordered),
         "filament_g": round(sum(item["filament_g"] for item in ordered), 1),
         "prints": ordered,
@@ -567,11 +582,27 @@ def run_print_day(
         action="store_true",
         help="Leave zcad-core's prints off the page",
     )
+    parser.add_argument(
+        "--compensation-profile",
+        type=Path,
+        help="Build every trial that prints a design compensated by this "
+        "zcad-core profile, measured on the printer with the slicer profile's "
+        "material",
+    )
     args = parser.parse_args(arguments)
     output = args.output.resolve()
     core = None if args.no_core else (args.core or core_root()).resolve()
     with redirect_stdout(sys.stderr):
         printer_profile = load_printer_profile(args.printer_profile)
+    compensation = (
+        None
+        if args.compensation_profile is None
+        else load_compensation_for_slicer(
+            args.compensation_profile,
+            printer_profile=printer_profile,
+            slicer_profile=json.loads(args.slicer_profile.read_text(encoding="utf-8")),
+        )
+    )
     prepare_output(output)
     data = build_print_day(
         args.trials.resolve(),
@@ -586,6 +617,7 @@ def run_print_day(
         stl_feature_validator=stl_feature_validator,
         slicer=slicer,
         core=core,
+        compensation=compensation,
     )
     write_page(data, output)
     width = max((len(item["id"]) for item in data["prints"]), default=0)
@@ -593,6 +625,7 @@ def run_print_day(
         print(
             f"{number:>2}. {item['id']:<{width}} {duration(item['minutes']):>10} "
             f"{item['filament_g']:6.1f} g  {len(item['plates'])} plate(s)"
+            + ("  compensated" if item.get("compensation") else "")
         )
     for item in data["left_off"]:
         print(f"   left off {item['id']}: {item['why']}")

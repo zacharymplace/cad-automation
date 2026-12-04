@@ -189,6 +189,7 @@ def record_answers(
                 "source_commit": answers.get("source_commit"),
                 "printer_profile_id": answers.get("printer_profile_id"),
                 "slicer_profile_id": answers.get("slicer_profile_id"),
+                "compensation": compensation_of(answers, trial_id),
             },
         }
         (folder / "result.json").write_text(
@@ -201,6 +202,21 @@ def record_answers(
         )
         done.trials.append(trial_id)
     return done
+
+
+def compensation_of(answers, trial_id):
+    """The compensation profile a trial was printed with and the sizes it
+    changed on that trial, from the page's answers; None when there was
+    none, so a passed fit is never read as the uncompensated model's."""
+    page = answers.get("compensation")
+    if not page:
+        return None
+    return {
+        "profile": page.get("profile"),
+        "hole_mm": page.get("hole_mm"),
+        "side_gap_mm": page.get("side_gap_mm"),
+        "changes": (page.get("changes") or {}).get(trial_id),
+    }
 
 
 def plan_in_core(core, core_answers):

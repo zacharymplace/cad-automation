@@ -456,3 +456,56 @@ def test_a_trial_can_print_a_board_display_design(tmp_path):
     assert trial["source"] == "designs/board-display/pico2.json"
     assert trial["coupon"] is False
     assert [plate["part"] for plate in trial["plates"]] == ["body", "lid"]
+
+
+def test_a_compensation_profile_builds_each_design_trial_compensated(tmp_path):
+    from zcad.compensation import Compensation
+
+    write_trial(tmp_path, "box-001", design="box.json")
+    write_trial(tmp_path, "tray-001")
+    write_design(tmp_path)
+    (tmp_path / "designs" / "box.json").write_text(
+        json.dumps(
+            {
+                "name": "box",
+                "type": "enclosure",
+                "size": (40, 30, 10),
+                "parameters": {"mounting_hole_diameter": 3.2},
+            }
+        )
+    )
+    compensation = Compensation(
+        hole_mm=0.2, profile={"profile_id": "test-printer-petg", "version": 1}
+    )
+
+    def read(path):
+        design = json.loads(path.read_text())
+        return {"parameters": {}, **design}
+
+    def export(request):
+        exported = fake_export(request)
+        for part in exported.parts:
+            part.stem = f"{request.design_name}-{part.part_name}"
+        return SimpleNamespace(design_name=request.design_name, parts=exported.parts)
+
+    data = build(
+        tmp_path, read_design=read, export_parts=export, compensation=compensation
+    )
+
+    assert data["compensation"] == compensation.summary()
+    prints = {item["id"]: item for item in data["prints"]}
+    assert prints["trials/box-001"]["compensation"] == [
+        {"parameter": "mounting_hole_diameter", "from": 3.2, "to": 3.4}
+    ]
+    assert prints["trials/tray-001"]["compensation"] == []
+    assert (tmp_path / "print-day/box-001/export/box.compensation.json").is_file()
+
+
+def test_without_a_profile_nothing_is_compensated(tmp_path):
+    write_trial(tmp_path, "tray-001")
+    write_design(tmp_path)
+
+    data = build(tmp_path)
+
+    assert data["compensation"] is None
+    assert data["prints"][0]["compensation"] is None

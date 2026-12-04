@@ -94,14 +94,17 @@ class Compensation:
     side_gap_mm: float = 0.0
     profile: dict | None = None
 
-    def record(self, changes):
-        """What a build that applied this records in its metadata."""
+    def summary(self):
+        """The profile and the two figures taken from it."""
         return {
             "profile": self.profile,
             "hole_mm": self.hole_mm,
             "side_gap_mm": self.side_gap_mm,
-            "changes": changes,
         }
+
+    def record(self, changes):
+        """What a build that applied this records in its metadata."""
+        return {**self.summary(), "changes": changes}
 
 
 def clamped(value, bounds):
@@ -139,6 +142,22 @@ def load_compensation(path, *, printer_profile, material_profile):
         hole_mm=0.0 if hole is None else clamped(hole, HOLE_COMPENSATION_RANGE_MM),
         side_gap_mm=(0.0 if side_gap is None else clamped(side_gap, SIDE_GAP_RANGE_MM)),
         profile=profile.reference(),
+    )
+
+
+def load_compensation_for_slicer(path, *, printer_profile, slicer_profile):
+    """The compensation for parts sliced with ``slicer_profile`` on
+    ``printer_profile``: the material is the one the slicer profile prints."""
+    material = slicer_profile.get("material_profile_id")
+    if material is None:
+        raise ValueError(
+            f"Slicer profile {slicer_profile.get('profile_id')} names no material, "
+            "so a compensation profile cannot be matched to it"
+        )
+    return load_compensation(
+        path,
+        printer_profile=printer_profile,
+        material_profile={"profile_id": material},
     )
 
 

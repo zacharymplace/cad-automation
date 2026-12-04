@@ -183,3 +183,104 @@ def test_a_slicer_profile_for_another_printer_is_refused(tmp_path, capsys):
 
     assert stopped.value.code == 2
     assert "other-printer" in json.loads(capsys.readouterr().out)["error"]
+
+
+def compensation_profile(tmp_path, *, printer="test-printer", material="petg"):
+    from zcad_core.profiles.compensation import COMPENSATION_SCHEMA_VERSION
+
+    path = tmp_path / "compensation.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": COMPENSATION_SCHEMA_VERSION,
+                "profile_id": f"{printer}-{material}",
+                "printer_profile_id": printer,
+                "material_profile_id": material,
+                "version": 1,
+                "figures": {
+                    "hole_shortfall_mm": {
+                        "mean_mm": 0.2,
+                        "stdev_mm": 0.01,
+                        "samples": 3,
+                    }
+                },
+            }
+        )
+    )
+    return path
+
+
+def test_a_compensation_profile_builds_each_design_that_takes_it(tmp_path):
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text(
+        json.dumps({"schema_version": "1.0", "designs": ["box.json", "tray.json"]})
+    )
+    printer = tmp_path / "printer.json"
+    printer.write_text(json.dumps(PRINTER))
+    slicer_profile = tmp_path / "slicer.json"
+    slicer_profile.write_text(
+        json.dumps(
+            {
+                "profile_id": "s",
+                "printer_profile_id": "test-printer",
+                "material_profile_id": "petg",
+            }
+        )
+    )
+    designs = {
+        "box": {"type": "enclosure", "parameters": {"mounting_hole_diameter": 3.2}},
+        "tray": {"type": "tray", "parameters": {}},
+    }
+    built = {}
+
+    def export(request):
+        exported = fake_export(request)
+        for part in exported.parts:
+            part.stem = f"{request.design_name}-{part.part_name}"
+        return SimpleNamespace(design_name=request.design_name, parts=exported.parts)
+
+    def generate(design):
+        built[design["name"]] = design["parameters"]
+        return {"main": flat_box()}
+
+    run_slice_catalog(
+        [
+            str(catalog),
+            "--printer-profile",
+            str(printer),
+            "--slicer-profile",
+            str(slicer_profile),
+            "--output",
+            str(tmp_path / "out"),
+            "--compensation-profile",
+            str(compensation_profile(tmp_path)),
+        ],
+        read_design=lambda path: {"name": path.stem, **designs[path.stem]},
+        generate_parts=generate,
+        load_printer_profile=lambda path: json.loads(path.read_text()),
+        export_parts=export,
+        feature_validator=None,
+        stl_feature_validator=None,
+        repository_root=tmp_path,
+        slicer=FakeSlicer(),
+    )
+    report = json.loads((tmp_path / "out/slice-report.json").read_text())
+
+    assert built["box"]["mounting_hole_diameter"] == 3.4
+    assert report["compensation"]["profile"]["profile_id"] == "test-printer-petg"
+    box, tray = report["results"]
+    assert box["compensation"] == [
+        {"parameter": "mounting_hole_diameter", "from": 3.2, "to": 3.4}
+    ]
+    assert "compensation" not in tray
+    record = json.loads((tmp_path / "out/box/export/box.compensation.json").read_text())
+    assert record["parts"] == ["box-main"]
+    assert not (tmp_path / "out/tray/export/tray.compensation.json").exists()
+
+
+def test_a_profile_cannot_be_matched_to_a_slicer_profile_without_a_material(
+    tmp_path, capsys
+):
+    with pytest.raises(SystemExit):
+        run(tmp_path, "--compensation-profile", str(compensation_profile(tmp_path)))
+    assert "names no material" in capsys.readouterr().out

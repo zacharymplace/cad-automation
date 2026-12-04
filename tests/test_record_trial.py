@@ -256,3 +256,35 @@ def test_record_trial_shows_zcad_cores_plan_before_anything_is_recorded(
     assert asked == [(tmp_path.resolve(), tmp_path.resolve() / "answers-zcad-core")]
     assert "a1-mini-petg-01 (coupon): record" in printed
     assert "scripts/record-print-day.py" in printed and "--dry-run" not in printed
+
+
+def test_a_result_records_the_compensation_its_trial_was_printed_with(tmp_path):
+    trials(tmp_path, "tray-001")
+    profile = {"profile_id": "bambu-lab-a1-mini-petg", "version": 1}
+    changes = [{"parameter": "mounting_hole_diameter", "from": 3.2, "to": 3.4}]
+    data = answers(**{"trials/tray-001": answer()})
+    data["compensation"] = {
+        "profile": profile,
+        "hole_mm": 0.2,
+        "side_gap_mm": 0.0,
+        "changes": {"trials/tray-001": changes},
+    }
+
+    record(tmp_path, data)
+
+    result = json.loads((tmp_path / "trials/tray-001/result.json").read_text())
+    assert result["print_day"]["compensation"] == {
+        "profile": profile,
+        "hole_mm": 0.2,
+        "side_gap_mm": 0.0,
+        "changes": changes,
+    }
+
+
+def test_a_result_printed_without_compensation_says_so(tmp_path):
+    trials(tmp_path, "tray-001")
+
+    record(tmp_path, answers(**{"trials/tray-001": answer()}))
+
+    result = json.loads((tmp_path / "trials/tray-001/result.json").read_text())
+    assert result["print_day"]["compensation"] is None

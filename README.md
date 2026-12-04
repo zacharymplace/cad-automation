@@ -112,8 +112,8 @@ board-display enclosure's fit checks expect the compensated sizes; the Pico 2
 fit tests have no feature checks of their own. A build without a profile changes
 nothing and removes any record an earlier build left in that folder.
 
-For now only the two build commands take a profile. `verify-fit`, `analyze`,
-bundles, `slice-catalog` and the print day still build as modelled.
+`slice-catalog` and the print day take a profile too (see below). `verify-fit`,
+`analyze` and bundles still build as modelled.
 
 ## Slice for a printer
 
@@ -139,6 +139,13 @@ big for the bed is listed as `TOO_BIG` and not sliced. `--design PATH` (repeatab
 slices only those catalog entries. The output folder holds the exports, each
 part's G-code and `slice-summary.json`, and `slice-report.json` for the whole
 run. The full catalog takes about five minutes.
+
+`--compensation-profile PATH` builds each design that takes it compensated, as
+the build commands do. The profile must be measured on the `--printer-profile`
+printer with the material the slicer profile prints. `slice-report.json` names
+the profile, each compensated design lists what changed (and is marked
+"compensated" in the text report), and its `export/` folder holds its
+`<design>.compensation.json`.
 
 ## Print day
 
@@ -168,6 +175,14 @@ disposition choices zcad-core takes. Coupons and boats print first. A print
 sliced for another printer, and every design zcad-core leaves off, is listed with
 why. The page lists everything ready; choose what goes on the bed.
 
+`--compensation-profile PATH` builds every trial that prints a design
+compensated, matched to the printer and the slicer profile's material as
+`slice-catalog` matches it. Each trial card says what changed, or that nothing on
+it takes the profile. A trial that prints an evidence package says it isn't
+compensated, because its parts are frozen. zcad-core's prints are sliced by
+zcad-core and aren't touched. The page's footer and `print-day.json` name the
+profile, and Copy answers includes it.
+
 After the print day, save the copied answers to a file and record them:
 
 ```bash
@@ -175,7 +190,9 @@ zcad record-trial answers.json
 ```
 
 Each trial with an outcome gets `result.json` (its observations, outcome, notes,
-the plates printed, and the printer, slicer profile and commit of the page), and
+the plates printed, and the printer, slicer profile and commit of the page, plus
+the compensation profile it was printed with and what that changed on it, or
+null), and
 its `trial.md` decision changes from "Pending" to the outcome and date, so it
 leaves the next print day. Nothing is recorded if any trial's answers are
 incomplete, name an outcome the trial does not allow, or answer an observation

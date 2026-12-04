@@ -177,7 +177,8 @@ function renderHead() {
     ? `${count("trial")} open trials and ${count("core")} zcad-core prints ready on the ${DATA.printer.name}: ${hours(DATA.minutes)} of printing and ${grams(DATA.filament_g)} of PETG, one plate per part.`
     : "No open trial is ready to print.";
   document.getElementById("foot").textContent =
-    `Generated ${DATA.generated_at} from commit ${DATA.source_commit || "unknown"} with slicer profile ${DATA.slicer_profile_id}. ` +
+    `Generated ${DATA.generated_at} from commit ${DATA.source_commit || "unknown"} with slicer profile ${DATA.slicer_profile_id}` +
+    (DATA.compensation ? ` and compensation profile ${DATA.compensation.profile.profile_id} version ${DATA.compensation.profile.version}. ` : ". ") +
     `Times and grams are Bambu Studio's estimates.`;
 }
 
@@ -217,6 +218,14 @@ function renderPlates() {
   }
 }
 
+function compensationLine(p) {
+  const { profile_id, version } = DATA.compensation.profile;
+  const by = `${profile_id} version ${version}`;
+  if (p.compensation === null) return `Not compensated: a frozen package prints as it was made (profile ${by}).`;
+  if (!p.compensation.length) return `Compensation ${by}: nothing on this print takes it.`;
+  return `Compensated by ${by}: ` + p.compensation.map((c) => `${c.parameter} ${c.from} → ${c.to}`).join(", ") + ".";
+}
+
 function renderCards() {
   const box = document.getElementById("cards");
   box.replaceChildren();
@@ -226,6 +235,7 @@ function renderCards() {
     card.append(el("div", { class: "cat", text: `B${i + 1} · ${p.id} · ${hours(p.minutes)} · ${grams(p.filament_g)}` }),
       el("h3", { text: p.title }), el("p", { text: p.purpose, style: "margin:0 0 6px" }),
       el("div", { class: "src", text: "Prints " + p.source }));
+    if (DATA.compensation && p.kind === "trial") card.append(el("div", { class: "src", text: compensationLine(p) }));
     const obs = el("div", { class: "obs" });
     (p.checks || []).forEach((check, j) => {
       const group = el("div", { class: "outcome pf", role: "radiogroup", "aria-label": check.name });
@@ -399,7 +409,15 @@ function exported() {
   }
   return { schema_version: "1.0", kind: "zcad-print-day-answers", generated_at: DATA.generated_at,
     source_commit: DATA.source_commit, printer_profile_id: DATA.printer.profile_id,
-    slicer_profile_id: DATA.slicer_profile_id, copied_at: new Date().toISOString(), trials, zcad_core: core };
+    slicer_profile_id: DATA.slicer_profile_id, compensation: compensationAnswer(),
+    copied_at: new Date().toISOString(), trials, zcad_core: core };
+}
+
+function compensationAnswer() {
+  // The profile the page was built with, and what it changed on each trial.
+  if (!DATA.compensation) return null;
+  const changes = Object.fromEntries(DATA.prints.filter((p) => p.kind === "trial").map((p) => [p.id, p.compensation ?? null]));
+  return { ...DATA.compensation, changes };
 }
 
 function refresh() {

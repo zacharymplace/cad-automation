@@ -27,6 +27,12 @@ from zcad_core.exporters import ExportRequest
 from zcad_core.printing.bambu import slice_models
 from zcad_core.printing.bed import bed_contact, laid_flat
 
+from zcad.compensation import (
+    compensate_design,
+    load_compensation_for_slicer,
+    write_compensation_record,
+)
+
 REPORT_SCHEMA_VERSION = "1.0"
 # Bambu's arrange keeps parts this far inside the bed's edge; a part within
 # this much of the bed size is reported as not fitting rather than risked.
@@ -161,8 +167,10 @@ def slice_design(
     stl_feature_validator,
     repository_root,
     slicer=slice_models,
+    compensation_record=None,
 ):
-    """Export a design's parts and slice each one; return the design's entry."""
+    """Export a design's parts and slice each one; return the design's entry.
+    A compensated design's record is written beside its exports."""
     shapes = {name: solid(part) for name, part in parts.items()}
     over = too_big(shapes, printer_profile["build_volume_mm"])
     if over:
@@ -182,6 +190,8 @@ def slice_design(
                 stl_feature_validator=stl_feature_validator,
             )
         )
+    if compensation_record is not None:
+        write_compensation_record(folder / "export", exported, compensation_record)
 
     return sliced_entry(
         {
@@ -207,6 +217,8 @@ def summary_line(item):
     hours = item["minutes"] / 60
     supported = sum(part["supports"] for part in item["parts"].values())
     note = f", supports on {supported} part(s)" if supported else ""
+    if item.get("compensation"):
+        note += ", compensated"
     return f"{hours:5.1f} h {item['filament_g']:6.1f} g{note}"
 
 
@@ -233,6 +245,12 @@ def run_slice_catalog(
         default=[],
         help="Slice only this catalog entry (repeatable)",
     )
+    parser.add_argument(
+        "--compensation-profile",
+        type=Path,
+        help="Build each design compensated by this zcad-core profile, measured "
+        "on the printer with the slicer profile's material",
+    )
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args(arguments)
 
@@ -251,6 +269,15 @@ def run_slice_catalog(
                 f"Slicer profile is for {slicer_profile.get('printer_profile_id')}, "
                 f"printer profile is {printer['profile_id']}"
             )
+        compensation = (
+            None
+            if args.compensation_profile is None
+            else load_compensation_for_slicer(
+                args.compensation_profile,
+                printer_profile=printer,
+                slicer_profile=slicer_profile,
+            )
+        )
         output = (
             args.output or Path(tempfile.mkdtemp(prefix="zcad-slice-catalog-"))
         ).resolve()
@@ -276,6 +303,10 @@ def run_slice_catalog(
         try:
             with redirect_stdout(sys.stderr):
                 design = read_design(path)
+                record = changes = None
+                if compensation is not None:
+                    design, changes = compensate_design(design, compensation)
+                    record = compensation.record(changes) if changes else None
                 parts = generate_parts(design)
             entry = slice_design(
                 design,
@@ -288,7 +319,10 @@ def run_slice_catalog(
                 stl_feature_validator=stl_feature_validator,
                 repository_root=repository_root,
                 slicer=slicer,
+                compensation_record=record,
             )
+            if changes:
+                entry["compensation"] = changes
         except Exception as error:  # one design failing must not stop the rest
             entry = {
                 "status": "FAILED",
@@ -306,6 +340,7 @@ def run_slice_catalog(
         "status": "FAIL" if counts["FAILED"] else "PASS",
         "printer_profile_id": printer["profile_id"],
         "slicer_profile_id": slicer_profile["profile_id"],
+        "compensation": None if compensation is None else compensation.summary(),
         "output": str(output),
         "design_count": len(results),
         "counts": counts,
