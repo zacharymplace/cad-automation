@@ -32,6 +32,11 @@ checkout.
 zcad designs/example-tray.json
 ```
 
+A board-display enclosure (`designs/board-display/*.json`: a registered board and
+display, with `schema_version` and `product` in place of `type`) builds the same
+way. It makes the same parts as `zcad design build`, so it can go anywhere a design
+can: the validation catalog, `slice-catalog`, or a trial on the print day.
+
 ## Validate
 
 Quick checks while working:
@@ -145,9 +150,9 @@ Slices every open trial in `trials/` (a `trial.md` whose decision is still
 "Pending") for the A1 mini and writes `print-day/index.html`: the plates in print
 order (coupons first, then shortest first) with each one's time, filament,
 supports and G-code, and a checklist per trial from its required observations and
-allowed outcomes. A trial prints the catalog design or evidence package its
-source evidence names. Answers are kept in the browser; Copy answers gives them as
-JSON. What a person knows that no record does goes in `print-notes.json` beside
+allowed outcomes. A trial prints the design (a board-display design included) or
+evidence package its source evidence names. Answers are kept in the browser; Copy
+answers gives them as JSON. What a person knows that no record does goes in `print-notes.json` beside
 the trial (`watch`, `have`, `optional`, `after`). Pass `--printer-profile` and
 `--slicer-profile` for the A1. A trial that cannot go on the sheet is listed with
 why.

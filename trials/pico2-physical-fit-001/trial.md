@@ -26,7 +26,8 @@ through one controlled physical print and fit review.
 
 ## Decision
 
-Pending physical test.
+Superseded by pico2-physical-fit-002 (2026-12-04), which prints the
+board-display enclosure product instead of this trial's frozen fit-test package.
 
 Allowed outcomes:
 

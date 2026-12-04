@@ -8,7 +8,7 @@ import pytest
 from zcad_core.profiles.compensation import COMPENSATION_SCHEMA_VERSION
 
 from zcad.compensation import (
-    DESIGN_FITS,
+    COMPENSATED_TYPES,
     Compensation,
     compensate_board_display,
     compensate_design,
@@ -339,8 +339,37 @@ def test_no_measuring_coupon_in_the_catalog_takes_compensation():
         "display_window_coupon",
         "insert_boss_coupon",
     }
-    assert not measuring & set(DESIGN_FITS)
+    assert not measuring & COMPENSATED_TYPES
     for name in catalog["designs"]:
         design = read_design(REPOSITORY / "designs" / name)
         _, changes = compensate_design(design, maximal)
-        assert bool(changes) == (design["type"] in DESIGN_FITS), name
+        assert bool(changes) == (design["type"] in COMPENSATED_TYPES), name
+
+
+def test_a_board_display_design_takes_it_through_its_policy():
+    from zcad.cli import generate_parts, read_design
+
+    path = REPOSITORY / "designs/board-display/pico2-oled.example.json"
+    design = read_design(path)
+    compensation = Compensation(hole_mm=0.2, side_gap_mm=0.1)
+
+    compensated, changes = compensate_design(design, compensation)
+
+    policy, expected = compensate_board_display(
+        BoardDisplayEnclosureParameters(label="PICO2_OLED"), compensation
+    )
+    assert changes == expected
+    assert compensated["parameters"]["policy"] == {
+        "hole_compensation_mm": 0.2,
+        "internal_clearance_mm": 2.1,
+        "connector_cutout_clearance_mm": 0.6,
+        "display_window_clearance_mm": 0.6,
+    }
+    assert design["parameters"]["policy"] == {}
+    built = build_board_display_enclosure_result(
+        parse_board_display_design(json.loads(path.read_text())), policy
+    ).parts
+    assert {
+        name: round(part.val().Volume(), 3)
+        for name, part in generate_parts(compensated).items()
+    } == {name: round(part.val().Volume(), 3) for name, part in built.items()}

@@ -27,6 +27,7 @@ from pathlib import Path
 from zcad_core.features.enclosure_model import HOLE_COMPENSATION_RANGE_MM
 from zcad_core.profiles import load_compensation_profile
 
+from zcad.generators.board_display_enclosure import BoardDisplayEnclosureParameters
 from zcad.generators.calibration.pico2_enclosure_fit import (
     Pico2EnclosureFitParameters,
 )
@@ -165,6 +166,11 @@ def compensate_board_display(policy, compensation):
     return replace(policy, **updates), changes
 
 
+# Every design type a profile can change: those above, and board-display
+# designs, which take it through their enclosure policy.
+COMPENSATED_TYPES = frozenset({*DESIGN_FITS, "board_display_enclosure"})
+
+
 def default_of(parameters_class, name):
     for field in fields(parameters_class):
         if field.name == name and field.default is not MISSING:
@@ -176,7 +182,20 @@ def compensate_design(design, compensation):
     """A design whose parameters model fits, with the compensation applied to
     them, and the sizes it changed; any other design as it is. A fit left to
     a default of None (worked out later, from a fastener) is refused: there is
-    no size to add to."""
+    no size to add to. A board-display design takes it through the policy it
+    is built under."""
+    if design["type"] == "board_display_enclosure":
+        parameters = design["parameters"]
+        policy, changes = compensate_board_display(
+            BoardDisplayEnclosureParameters(
+                label=parameters["product"], **parameters["policy"]
+            ),
+            compensation,
+        )
+        updated = dict(parameters["policy"])
+        for entry in changes:
+            updated[entry["parameter"]] = getattr(policy, entry["parameter"])
+        return {**design, "parameters": {**parameters, "policy": updated}}, changes
     if design["type"] not in DESIGN_FITS:
         return design, []
     parameters_class, design_fits = DESIGN_FITS[design["type"]]

@@ -437,3 +437,22 @@ def test_durations_read_like_the_page():
     assert duration(18) == "18 min"
     assert duration(161) == "2 h 41 min"
     assert duration(60) == "1 h 00 min"
+
+
+def test_a_trial_can_print_a_board_display_design(tmp_path):
+    from zcad.cli import generate_parts, read_design
+
+    repository = Path(__file__).parents[1]
+    (tmp_path / "designs" / "board-display").mkdir(parents=True)
+    (tmp_path / "designs" / "board-display" / "pico2.json").write_text(
+        (repository / "designs/board-display/pico2-oled.example.json").read_text()
+    )
+    write_trial(tmp_path, "pico2-002", design="board-display/pico2.json")
+
+    data = build(tmp_path, read_design=read_design, generate_parts=generate_parts)
+
+    assert data["left_off"] == []
+    (trial,) = data["prints"]
+    assert trial["source"] == "designs/board-display/pico2.json"
+    assert trial["coupon"] is False
+    assert [plate["part"] for plate in trial["plates"]] == ["body", "lid"]

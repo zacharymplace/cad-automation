@@ -1,0 +1,11 @@
+{
+  "have": [
+    "A Raspberry Pi Pico 2 and its OLED display module",
+    "The screws you will fasten the board with (the standoff holes are 2.6 mm)",
+    "The USB cable it will run on",
+    "Calipers"
+  ],
+  "watch": [
+    "The lid is modelled as assembled, so only its lip touches the bed and it prints with supports: check the support comes away cleanly from the lip."
+  ]
+}

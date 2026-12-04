@@ -12,9 +12,9 @@ back through zcad-core's scripts/record-print-day.py; zcad record-trial
 writes the files it reads.
 
 A trial is a folder under trials/ with a trial.md whose Decision section
-still reads "Pending". Its Source evidence names what to print: a catalog
-design (designs/<name>.json), which is exported and sliced as zcad
-slice-catalog does, or an evidence package (evidence/<id>, with
+still reads "Pending". Its Source evidence names what to print: a design
+(designs/<name>.json, a board-display design included), which is exported
+and sliced as zcad slice-catalog does, or an evidence package (evidence/<id>, with
 package.json), whose frozen STL files are sliced as they are. Each part is
 sliced on a plate of its own for the printer given.
 

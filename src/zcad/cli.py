@@ -30,7 +30,6 @@ from zcad.assemblies.board_display import (
 from zcad.bundle import build_bundle
 from zcad.bundle_manifest import verify_bundle
 from zcad.compensation import (
-    compensate_board_display,
     compensate_design,
     load_compensation,
     write_compensation_record,
@@ -38,6 +37,7 @@ from zcad.compensation import (
 from zcad.designs import (
     build_board_display_design,
     load_board_display_design,
+    parse_board_display_design,
     resolve_board_display_design_product,
 )
 from zcad.feature_validation import feature_checks
@@ -175,6 +175,9 @@ def read_design(
     ) as handle:
         design = json.load(handle)
 
+    if isinstance(design, dict) and "product" in design and "type" not in design:
+        return board_display_design(design)
+
     required = {
         "name",
         "type",
@@ -197,12 +200,39 @@ def read_design(
     return design
 
 
+def board_display_design(document: dict[str, Any]) -> dict[str, Any]:
+    """A board-display design (designs/board-display/*.json) as a design like
+    any other, so everything that builds designs builds it: the document goes
+    in whole, with the enclosure policy it is built under (none: the
+    defaults, until a compensation profile changes it)."""
+    parsed = parse_board_display_design(document)
+    return {
+        "name": parsed.product.lower().replace("_", "-"),
+        "type": "board_display_enclosure",
+        "parameters": {
+            "schema_version": parsed.schema_version,
+            "product": parsed.product,
+            "design": document,
+            "policy": {},
+        },
+    }
+
+
 def generate_parts(
     design: dict[str, Any],
 ) -> ModelParts:
     """Generate one or more named model parts."""
     design_type = design["type"]
     raw_parameters = design["parameters"]
+
+    if design_type == "board_display_enclosure":
+        parsed = parse_board_display_design(raw_parameters["design"])
+        return build_board_display_enclosure(
+            parsed,
+            BoardDisplayEnclosureParameters(
+                label=parsed.product, **raw_parameters["policy"]
+            ),
+        )
 
     if design_type == "display_window_coupon":
         return {
@@ -534,8 +564,9 @@ def _run_design_build_command(
 
     args = _build_design_command_parser().parse_args(arguments)
 
-    design = load_board_display_design(args.design)
-    policy = BoardDisplayEnclosureParameters(label=design.product)
+    design = read_design(args.design)
+    if design["type"] != "board_display_enclosure":
+        raise ValueError(f"{args.design} is not a board-display design")
     printer_profile = load_printer_profile(args.printer_profile)
     material_profile = load_material_profile(args.material_profile)
     record = None
@@ -546,18 +577,15 @@ def _run_design_build_command(
             printer_profile=printer_profile,
             material_profile=material_profile,
         )
-        policy, changes = compensate_board_display(policy, compensation)
+        design, changes = compensate_design(design, compensation)
         report_compensation(compensation, changes)
         record = compensation.record(changes)
 
-    parts = build_board_display_enclosure(design, policy)
+    parts = generate_parts(design)
 
     validation_issues = validate_design_and_parts(
-        design_type="board_display_enclosure",
-        parameters={
-            "schema_version": design.schema_version,
-            "product": design.product,
-        },
+        design_type=design["type"],
+        parameters=design["parameters"],
         parts=parts,
         printer_profile=printer_profile,
     )
@@ -571,12 +599,9 @@ def _run_design_build_command(
         ExportRequest(
             feature_validator=feature_checks,
             stl_feature_validator=stl_feature_checks,
-            design_name=(design.product.lower().replace("_", "-")),
-            design_type="board_display_enclosure",
-            parameters={
-                "schema_version": design.schema_version,
-                "product": design.product,
-            },
+            design_name=design["name"],
+            design_type=design["type"],
+            parameters=design["parameters"],
             parts=parts,
             output_directory=args.output,
             printer_profile=printer_profile,

@@ -1,6 +1,9 @@
 {
   "schema_version": "1.0",
   "designs": [
+    "board-display/custom-oled.synthetic.json",
+    "board-display/pico2-oled.example.json",
+    "board-display/xiao-esp32s3-oled.example.json",
     "calibration/default-fit-coupon.json",
     "calibration/default-tolerance-coupon.json",
     "calibration/display-window-coupon.json",
