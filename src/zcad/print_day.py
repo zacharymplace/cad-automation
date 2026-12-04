@@ -1,10 +1,15 @@
 """Build the print-day page: every open physical-fit trial, sliced and ready.
 
-zcad-core's open calibration coupons (evidence/coupons/<id> in the zcad-core
-checkout, built for the same printer, sliced, trial not yet measured) join
-the page as coupons: their checks pass or fail, their measurements take a
-caliper reading each, and their answers go back through zcad-core's own
-scripts/record-print-day.py (zcad record-trial writes the files it reads).
+zcad-core's prints join the page too: every zcad-core design whose latest
+trial is open and whose slice is ready, as zcad-core's own
+scripts/build-print-day.py finds them in the zcad-core checkout's evidence
+(fixtures, enclosures, calibration and joint coupons, boats, Gridfinity
+parts). The page takes from that data, never from zcad-core's records
+directly: each print's plates and figures, its checks, measurements, a joint
+coupon's rungs and a Gridfinity part's fit, its disposition choices and its
+print notes. A print sliced for another printer is left off. Their answers go
+back through zcad-core's scripts/record-print-day.py; zcad record-trial
+writes the files it reads.
 
 A trial is a folder under trials/ with a trial.md whose Decision section
 still reads "Pending". Its Source evidence names what to print: a catalog
@@ -35,11 +40,13 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from contextlib import redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
 
 import cadquery as cq
+from zcad_core.features.benchmark_boat_trial import CHECKS as BOAT_CHECKS
 from zcad_core.features.calibration_coupon import CHECKS as COUPON_CHECKS
 from zcad_core.printing.bambu import slice_models
 
@@ -49,8 +56,15 @@ PRINT_DAY_SCHEMA_VERSION = "1.0"
 PAGE_TEMPLATE = Path(__file__).with_name("print_day_page.html")
 DATA_MARKER = "/*PRINT_DAY_DATA*/null"
 NOTE_FIELDS = {"watch": list, "have": list, "optional": bool, "after": str}
-# A coupon's own checks must be answered; its tongues may be left untested.
-REQUIRED_COUPON_CHECKS = frozenset(name for name, _ in COUPON_CHECKS)
+# zcad-core's calibration prints, which go first on the day.
+CORE_COUPONS = frozenset({"coupon.json", "joint-coupon.json", "boat.json"})
+# The checks zcad-core's recorder needs answered for a coupon or a boat; the
+# rest of theirs (a coupon's tongues, a boat's bridges and marks) may be
+# skipped. Every other kind's checks must all be answered.
+REQUIRED_CHECKS = {
+    "coupon.json": frozenset(name for name, _ in COUPON_CHECKS),
+    "boat.json": frozenset(name for name, _ in BOAT_CHECKS),
+}
 
 
 def sections(markdown):
@@ -220,107 +234,142 @@ def prepare_output(output):
     output.mkdir(parents=True, exist_ok=True)
 
 
-def core_evidence_root():
-    """zcad-core's evidence/, beside the source of the installed zcad_core."""
+def core_root():
+    """The zcad-core checkout the installed zcad_core comes from."""
     import zcad_core
 
-    return Path(zcad_core.__file__).resolve().parents[2] / "evidence"
+    return Path(zcad_core.__file__).resolve().parents[2]
 
 
-def open_coupons(evidence_root, output, printer_profile):
-    """zcad-core calibration coupons whose trial is open and whose slice is
-    ready: (prints, left_off). Their checks and measurements come from the
-    open trial's observations.json and measurements.json, their figures from
-    the coupon's slice-summary.json; the G-code is copied beside the page."""
-    prints, left_off = [], []
-    for record in sorted((evidence_root / "coupons").glob("*/coupon.json")):
-        folder = record.parent
-        coupon_id = f"zcad-core/coupons/{folder.name}"
-        trial = folder / "trials" / "trial-001"
-        if (trial / "calibration-coupon-trial.json").is_file():
-            continue  # measured already: it has left print day
-        coupon = json.loads(record.read_text(encoding="utf-8"))
-        why = None
-        if coupon.get("printer_profile_id") != printer_profile["profile_id"]:
-            why = f"built for {coupon.get('printer_profile_id')}"
-        elif not (trial / "measurements.json").is_file():
-            why = "has no open trial"
-        elif (
-            not (folder / "slice" / "slice-summary.json").is_file()
-            or not (folder / "slice" / "plate_1.gcode").is_file()
-        ):
-            why = "is not sliced"
-        if why:
-            left_off.append({"id": coupon_id, "why": why})
+def build_core_print_day(core):
+    """zcad-core's print-day data for its own evidence, from its
+    scripts/build-print-day.py, run into a scratch folder."""
+    script = core / "scripts" / "build-print-day.py"
+    if not script.is_file():
+        raise FileNotFoundError(f"{script} is missing; update the zcad-core checkout")
+    with tempfile.TemporaryDirectory() as scratch:
+        output = Path(scratch) / "print-day"
+        run = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--evidence-root",
+                str(core / "evidence"),
+                "--output",
+                str(output),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if run.returncode != 0:
+            raise RuntimeError(f"zcad-core's build-print-day.py failed:\n{run.stderr}")
+        return json.loads((output / "print-day.json").read_text(encoding="utf-8"))
+
+
+def machine_of(printer_profile):
+    """The Bambu Studio machine preset a slice for this printer names."""
+    nozzle = printer_profile["configured_nozzle_diameter_mm"]
+    return f"{printer_profile['name']} {nozzle} nozzle"
+
+
+def candidate_id_of(core, entry):
+    """The id zcad-core's recorder finds this print by: a fixture's
+    candidate_id, otherwise the build's folder name."""
+    if entry["record"] == "candidate.json":
+        record = core / "evidence" / entry["id"] / "candidate.json"
+        return json.loads(record.read_text(encoding="utf-8"))["candidate_id"]
+    return entry["id"].rsplit("/", 1)[-1]
+
+
+def core_plate(core, entry, plate, output):
+    """One plate of a zcad-core print, its G-code copied beside the page, and
+    the machine it was sliced for."""
+    folder = core / "evidence" / entry["id"]
+    summary = json.loads(
+        (folder / plate["plate"] / "slice-summary.json").read_text(encoding="utf-8")
+    )
+    source = Path(plate["gcode"])
+    source = source if source.is_absolute() else core / source
+    gcode = output / "zcad-core" / entry["id"] / plate["plate"] / source.name
+    gcode.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, gcode)
+    support_seconds = sum(
+        time
+        for feature, time in summary.get("feature_type_times_seconds", {}).items()
+        if "upport" in feature
+    )
+    part = plate["part"] or (
+        Path(plate["plate"]).name
+        if plate["plate"] != "slice"
+        else entry["record"].removesuffix(".json")
+    )
+    return summary.get("presets", {}).get("machine"), {
+        "part": part,
+        "orientation": summary.get("orientation") or "as modelled",
+        "supports": summary.get("applied_settings", {}).get("enable_support") == "1",
+        "minutes": round(plate["minutes"]),
+        "support_minutes": round(support_seconds / 60),
+        "filament_g": round(plate["grams"], 1),
+        "slicer_warning": plate["warning"] or "",
+        "gcode": str(gcode.relative_to(output)),
+    }
+
+
+def core_prints(data, core, output, printer_profile):
+    """zcad-core's ready prints from its print-day data: (prints, left_off)."""
+    machine = machine_of(printer_profile)
+    prints = []
+    left_off = [
+        {"id": f"zcad-core/{item['id']}", "why": item["why"]}
+        for item in data["left_off"]
+    ]
+    for entry in data["prints"]:
+        print_id = f"zcad-core/{entry['id']}"
+        try:
+            sliced = [
+                core_plate(core, entry, plate, output) for plate in entry["plates"]
+            ]
+        except OSError as error:
+            left_off.append({"id": print_id, "why": f"{type(error).__name__}: {error}"})
             continue
-        summary = json.loads(
-            (folder / "slice" / "slice-summary.json").read_text(encoding="utf-8")
-        )
-        gcode = output / f"coupon-{folder.name}" / "plate_1.gcode"
-        gcode.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(folder / "slice" / "plate_1.gcode", gcode)
-        support_seconds = sum(
-            time
-            for feature, time in summary["feature_type_times_seconds"].items()
-            if "upport" in feature
-        )
-        checks = json.loads((trial / "observations.json").read_text(encoding="utf-8"))
-        measurements = json.loads(
-            (trial / "measurements.json").read_text(encoding="utf-8")
-        )
-        minutes = round(summary["estimated_print_time_seconds"] / 60)
-        grams = round(summary["filament_used_g"], 1)
+        others = sorted({str(name) for name, _ in sliced if name != machine})
+        if others:
+            shutil.rmtree(output / "zcad-core" / entry["id"])
+            left_off.append({"id": print_id, "why": f"sliced for {', '.join(others)}"})
+            continue
+        required = REQUIRED_CHECKS.get(entry["record"])
         prints.append(
             {
-                "id": coupon_id,
-                "kind": "coupon",
-                "candidate_id": folder.name,
-                "title": f"Calibration coupon {folder.name}",
-                "purpose": (
-                    "Measures how holes, pockets and slots print on this printer "
-                    "and material, for zcad-core's compensation profile."
-                ),
-                "source": f"zcad-core evidence/coupons/{folder.name}",
-                "coupon": True,
-                "minutes": minutes,
-                "filament_g": grams,
-                "plates": [
-                    {
-                        "part": "coupon",
-                        "size_mm": coupon["size_mm"],
-                        "orientation": "as modelled",
-                        "supports": summary["applied_settings"].get("enable_support")
-                        == "1",
-                        "minutes": minutes,
-                        "support_minutes": round(support_seconds / 60),
-                        "filament_g": grams,
-                        "slicer_warning": summary.get("slicer_warning", ""),
-                        "gcode": str(gcode.relative_to(output)),
-                    }
-                ],
+                "id": print_id,
+                "kind": "core",
+                "record": entry["record"],
+                "candidate_id": candidate_id_of(core, entry),
+                "title": entry["name"],
+                "purpose": entry["kind"]
+                + (f" for {entry['for']}" if entry.get("for") else ""),
+                "source": f"zcad-core evidence/{entry['id']}",
+                "coupon": entry["record"] in CORE_COUPONS,
+                "minutes": round(entry["minutes"]),
+                "filament_g": round(entry["grams"], 1),
+                "plates": [plate for _, plate in sliced],
                 "checks": [
                     {
-                        "name": name,
-                        "guidance": entry.get("guidance", ""),
-                        "skippable": name not in REQUIRED_COUPON_CHECKS,
+                        **check,
+                        "skippable": required is not None
+                        and check["name"] not in required,
                     }
-                    for name, entry in checks.items()
+                    for check in entry["checks"]
                 ],
-                "measurements": [
-                    {
-                        "name": name,
-                        "nominal_mm": entry["nominal_mm"],
-                        "guidance": entry.get("guidance", ""),
-                    }
-                    for name, entry in measurements.items()
-                ],
+                "measurements": entry["measurements"],
+                "rungs": entry["rungs"],
+                "fit": entry["fit"],
                 "observations": [],
-                "outcomes": ["measured", "fail"],
+                "outcomes": entry["dispositions"],
                 "boundary": [
                     "Recorded with zcad-core's scripts/record-print-day.py; "
                     "zcad record-trial writes its answer files."
                 ],
-                "notes": None,
+                "notes": entry["notes"],
             }
         )
     return prints, left_off
@@ -339,10 +388,12 @@ def build_print_day(
     feature_validator,
     stl_feature_validator,
     slicer=slice_models,
-    core_evidence=None,
+    core=None,
+    core_data=None,
 ):
-    """Slice every open trial, add zcad-core's open calibration coupons from
-    ``core_evidence`` when given, and return the print-day data."""
+    """Slice every open trial, add the zcad-core checkout ``core``'s ready
+    prints when given (from ``core_data``, or zcad-core's own
+    build-print-day.py), and return the print-day data."""
     slicer_profile = json.loads(slicer_profile_path.read_text(encoding="utf-8"))
     prints, left_off = [], []
     for folder in sorted(path for path in trials_root.iterdir() if path.is_dir()):
@@ -428,10 +479,13 @@ def build_print_day(
             }
         )
 
-    if core_evidence is not None and (core_evidence / "coupons").is_dir():
-        coupons, coupons_left_off = open_coupons(core_evidence, output, printer_profile)
-        prints.extend(coupons)
-        left_off.extend(coupons_left_off)
+    if core is not None:
+        print("Reading zcad-core's prints…", file=sys.stderr, flush=True)
+        found, found_left_off = core_prints(
+            core_data or build_core_print_day(core), core, output, printer_profile
+        )
+        prints.extend(found)
+        left_off.extend(found_left_off)
 
     ordered = print_order(prints)
     return {
@@ -503,21 +557,19 @@ def run_print_day(
         default=Path("profiles/slicers/bambu-studio-a1-mini-petg-catalog.json"),
     )
     parser.add_argument(
-        "--core-evidence",
+        "--core",
         type=Path,
-        help="zcad-core's evidence/ for its calibration coupons "
-        "(default: beside the installed zcad_core)",
+        help="The zcad-core checkout whose ready prints join the page "
+        "(default: the one zcad_core is installed from)",
     )
     parser.add_argument(
-        "--no-coupons",
+        "--no-core",
         action="store_true",
-        help="Leave zcad-core's calibration coupons off the page",
+        help="Leave zcad-core's prints off the page",
     )
     args = parser.parse_args(arguments)
     output = args.output.resolve()
-    core_evidence = (
-        None if args.no_coupons else (args.core_evidence or core_evidence_root())
-    )
+    core = None if args.no_core else (args.core or core_root()).resolve()
     with redirect_stdout(sys.stderr):
         printer_profile = load_printer_profile(args.printer_profile)
     prepare_output(output)
@@ -533,12 +585,13 @@ def run_print_day(
         feature_validator=feature_validator,
         stl_feature_validator=stl_feature_validator,
         slicer=slicer,
-        core_evidence=core_evidence,
+        core=core,
     )
     write_page(data, output)
+    width = max((len(item["id"]) for item in data["prints"]), default=0)
     for number, item in enumerate(data["prints"], start=1):
         print(
-            f"{number}. {item['id']:<44} {duration(item['minutes']):>12} "
+            f"{number:>2}. {item['id']:<{width}} {duration(item['minutes']):>10} "
             f"{item['filament_g']:6.1f} g  {len(item['plates'])} plate(s)"
         )
     for item in data["left_off"]:

@@ -10,8 +10,8 @@ import pytest
 from zcad.print_day import (
     DATA_MARKER,
     build_print_day,
+    core_prints,
     duration,
-    open_coupons,
     prepare_output,
     print_order,
     read_notes,
@@ -23,6 +23,7 @@ from zcad.print_day import (
 PRINTER = {
     "profile_id": "test-printer",
     "name": "Test Printer",
+    "configured_nozzle_diameter_mm": 0.4,
     "build_volume_mm": {"x": 180, "y": 180, "z": 180},
 }
 
@@ -310,84 +311,126 @@ def test_the_template_holds_the_data_marker_once():
     assert template.read_text().count(DATA_MARKER) == 1
 
 
-def write_coupon(
-    evidence, name, *, printer="test-printer", recorded=False, sliced=True
-):
-    folder = evidence / "coupons" / name
-    trial = folder / "trials" / "trial-001"
-    trial.mkdir(parents=True)
-    record = {"printer_profile_id": printer, "size_mm": [58.0, 42.6, 5.6]}
-    (folder / "coupon.json").write_text(json.dumps(record))
-    checks = {
-        "printed_cleanly": {"result": "pending", "guidance": "No warping."},
-        "tongue_1_percent": {
-            "result": "pending",
-            "guidance": "Bend it.",
-            "strain": 0.01,
-        },
+def core_entry(core, design_id, record, *, machine="Test Printer 0.4 nozzle", **fields):
+    """One print of zcad-core's print-day data, and its slice in a fixture
+    zcad-core evidence tree."""
+    folder = core / "evidence" / design_id
+    (folder / "slice").mkdir(parents=True)
+    (folder / "slice" / "plate_1.gcode").write_text("G1 X1 Y1 E1\n")
+    summary = {
+        "presets": {"machine": machine},
+        "applied_settings": {"enable_support": "0"},
+        "feature_type_times_seconds": {"Outer wall": 1066},
+        "orientation": "as modelled (auto-orient off)",
     }
-    (trial / "observations.json").write_text(json.dumps(checks))
-    pocket = {"nominal_mm": 4.6, "value_mm": None, "guidance": "Inside jaws."}
-    (trial / "measurements.json").write_text(json.dumps({"pocket_mm": pocket}))
-    if recorded:
-        (trial / "calibration-coupon-trial.json").write_text("{}")
-    if sliced:
-        (folder / "slice").mkdir()
-        (folder / "slice" / "plate_1.gcode").write_text("G1 X1 Y1 E1\n")
-        summary = {
-            "estimated_print_time_seconds": 1066,
-            "filament_used_g": 7.51,
-            "feature_type_times_seconds": {"Outer wall": 1066},
-            "applied_settings": {"enable_support": "0"},
-            "slicer_warning": "",
-        }
-        (folder / "slice" / "slice-summary.json").write_text(json.dumps(summary))
+    (folder / "slice" / "slice-summary.json").write_text(json.dumps(summary))
+    if record == "candidate.json":
+        (folder / record).write_text(json.dumps({"candidate_id": "board-capture-r004"}))
+    return {
+        "id": design_id,
+        "record": record,
+        "kind": "Calibration coupon",
+        "name": design_id.rsplit("/", 1)[-1],
+        "for": None,
+        "plates": [
+            {
+                "plate": "slice",
+                "part": None,
+                "minutes": 17.8,
+                "grams": 7.51,
+                "gcode": f"evidence/{design_id}/slice/plate_1.gcode",
+                "gcode_sha256": "0" * 64,
+                "warning": "",
+            }
+        ],
+        "minutes": 17.8,
+        "grams": 7.51,
+        "checks": [
+            {"name": "printed_cleanly", "guidance": "No warping."},
+            {"name": "tongue_1_percent", "guidance": "Bend it."},
+        ],
+        "measurements": [
+            {"name": "pocket_mm", "nominal_mm": 4.6, "guidance": "Inside jaws."}
+        ],
+        "rungs": [],
+        "fit": None,
+        "dispositions": ["measured", "fail"],
+        "notes": None,
+        **fields,
+    }
 
 
-def test_open_coupons_join_print_day_with_their_checks_and_readings(tmp_path):
-    evidence = tmp_path / "core" / "evidence"
-    write_coupon(evidence, "coupon-01")
-    write_coupon(evidence, "measured-01", recorded=True)
-    write_coupon(evidence, "other-01", printer="prusa-mk4")
-    write_coupon(evidence, "unsliced-01", sliced=False)
+def core_data(*entries, left_off=()):
+    return {"prints": list(entries), "left_off": list(left_off), "without_notes": []}
+
+
+def test_zcad_cores_ready_prints_join_print_day_from_its_data(tmp_path):
+    core = tmp_path / "core"
+    coupon = core_entry(core, "coupons/coupon-01", "coupon.json")
+    fixture = core_entry(
+        core,
+        "board/validation-lab/candidates/r004",
+        "candidate.json",
+        kind="Validation Lab fixture",
+        **{"for": "board"},
+        dispositions=["pass", "revise", "reject"],
+    )
+    other = core_entry(
+        core, "coupons/other-01", "coupon.json", machine="Big 0.4 nozzle"
+    )
     output = tmp_path / "print-day"
     output.mkdir()
+    data = core_data(
+        coupon, fixture, other, left_off=[{"id": "boats/b1", "why": "no open trial"}]
+    )
 
-    prints, left_off = open_coupons(evidence, output, PRINTER)
+    prints, left_off = core_prints(data, core, output, PRINTER)
 
-    (coupon,) = prints
-    assert coupon["id"] == "zcad-core/coupons/coupon-01"
-    assert coupon["kind"] == "coupon" and coupon["coupon"] is True
-    assert coupon["outcomes"] == ["measured", "fail"]
-    assert coupon["checks"] == [
-        {"name": "printed_cleanly", "guidance": "No warping.", "skippable": False},
-        {"name": "tongue_1_percent", "guidance": "Bend it.", "skippable": True},
+    by_id = {item["id"]: item for item in prints}
+    assert list(by_id) == [
+        "zcad-core/coupons/coupon-01",
+        "zcad-core/board/validation-lab/candidates/r004",
     ]
-    assert coupon["measurements"] == [
-        {"name": "pocket_mm", "nominal_mm": 4.6, "guidance": "Inside jaws."}
-    ]
-    (plate,) = coupon["plates"]
-    assert plate["minutes"] == 18 and plate["filament_g"] == 7.5
-    assert plate["supports"] is False
+    first = by_id["zcad-core/coupons/coupon-01"]
+    assert first["kind"] == "core" and first["coupon"] is True
+    assert first["candidate_id"] == "coupon-01"
+    assert first["outcomes"] == ["measured", "fail"]
+    # A coupon's own checks must be answered; its tongues may be skipped.
+    assert [check["skippable"] for check in first["checks"]] == [False, True]
+    (plate,) = first["plates"]
+    assert plate["part"] == "coupon" and plate["minutes"] == 18
+    assert plate["filament_g"] == 7.5 and plate["supports"] is False
     assert (output / plate["gcode"]).read_text() == "G1 X1 Y1 E1\n"
+
+    board = by_id["zcad-core/board/validation-lab/candidates/r004"]
+    assert board["candidate_id"] == "board-capture-r004"
+    assert board["coupon"] is False
+    assert board["purpose"] == "Validation Lab fixture for board"
+    assert not any(check["skippable"] for check in board["checks"])
     assert {item["id"]: item["why"] for item in left_off} == {
-        "zcad-core/coupons/other-01": "built for prusa-mk4",
-        "zcad-core/coupons/unsliced-01": "is not sliced",
+        "zcad-core/boats/b1": "no open trial",
+        "zcad-core/coupons/other-01": "sliced for Big 0.4 nozzle",
     }
+    assert not (output / "zcad-core" / "coupons" / "other-01").exists()
 
 
-def test_coupons_print_first_on_the_day(tmp_path):
+def test_zcad_core_coupons_print_first_on_the_day(tmp_path):
     write_design(tmp_path)
     write_trial(tmp_path, "tray-001")
-    write_coupon(tmp_path / "core" / "evidence", "coupon-01")
+    core = tmp_path / "core"
+    fixture = core_entry(
+        core, "board/r004", "candidate.json", minutes=4.0, checks=[], measurements=[]
+    )
+    data = core_data(core_entry(core, "coupons/coupon-01", "coupon.json"), fixture)
 
-    data = build(tmp_path, core_evidence=tmp_path / "core" / "evidence")
+    found = build(tmp_path, core=core, core_data=data)
 
-    assert [item["id"] for item in data["prints"]] == [
+    assert [item["id"] for item in found["prints"]] == [
         "zcad-core/coupons/coupon-01",
+        "zcad-core/board/r004",
         "trials/tray-001",
     ]
-    assert data["without_notes"] == ["trials/tray-001"]
+    assert found["without_notes"] == ["trials/tray-001"]
 
 
 def test_durations_read_like_the_page():

@@ -13,25 +13,27 @@ trial does not allow, an observation the trial does not ask for, and one it
 asks for left blank. A trial in the file with no outcome yet is skipped and
 listed, so a half-filled print day can be recorded as far as it goes.
 
-zcad-core calibration coupons on the page are recorded by zcad-core itself,
-whose scripts/record-print-day.py completes the coupon trial and says what
-the compensation profile becomes. This writes one answer document per
-answered coupon in the form that script reads, into a folder beside the
-answers file, and prints the command to run in the zcad-core checkout. A
-coupon's answer is refused, with nothing written, if one of its two checks is
-unanswered, its disposition is not "measured" or "fail", or it is "measured"
-with neither a reading nor a tested tongue, or with a reading that is not a
-positive number. A tongue left unanswered is recorded by zcad-core as skipped.
+zcad-core's prints on the page are recorded by zcad-core itself, whose
+scripts/record-print-day.py completes each trial and says what the
+compensation profile becomes. This writes one answer document per answered
+zcad-core print, in the form that script reads, into a folder beside the
+answers file; runs that script on it with --dry-run, which writes nothing, to
+show what zcad-core will record and what it will skip and why; and prints the
+command that records them. A zcad-core answer of the wrong shape (a check
+that is not pass, fail or skipped, a reading that is not a positive number, a
+rung read as something other than a word or a full set of readings) is
+refused, with nothing written; whether it is finished is zcad-core's to say.
 """
 
 import argparse
 import json
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from zcad.print_day import REQUIRED_COUPON_CHECKS, core_evidence_root, read_trial
+from zcad.print_day import core_root, read_trial
 
 ANSWERS_KIND = "zcad-print-day-answers"
 RESULT_SCHEMA_VERSION = "1.0"
@@ -47,40 +49,43 @@ class Recorded:
 
     trials: list = field(default_factory=list)
     skipped: list = field(default_factory=list)
-    coupon_files: list = field(default_factory=list)
+    core_files: list = field(default_factory=list)
 
 
-def check_coupon(candidate_id, answer):
-    """Why a coupon's answer cannot be handed to zcad-core, as a list."""
+SNAP_READINGS = ("clicks_shut", "holds_shake", "lets_go", "whitened")
+
+
+def positive(value):
+    return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+
+
+def check_core_answer(print_id, answer):
+    """Why a zcad-core print's answer is not of the shape zcad-core's recorder
+    reads, as a list (empty if it is)."""
     problems = []
-    if answer.get("candidate_id") != candidate_id:
-        problems.append("its candidate_id does not match")
-    if answer["disposition"] not in ("measured", "fail"):
-        problems.append(
-            f"disposition {answer['disposition']!r} is not measured or fail"
-        )
-    observations = answer.get("observations", {})
-    for name in sorted(REQUIRED_COUPON_CHECKS):
-        if not isinstance(observations.get(name, {}).get("passed"), bool):
-            problems.append(f"check {name!r} is not answered")
-    tested = []
-    for name, entry in observations.items():
-        passed = entry.get("passed")
-        if name not in REQUIRED_COUPON_CHECKS and passed is not None:
-            if not isinstance(passed, bool):
-                problems.append(f"tongue {name!r} is not pass, fail or skipped")
-            tested.append(name)
-    readings = {
-        name: entry.get("value_mm")
-        for name, entry in answer.get("measurements", {}).items()
-        if entry.get("value_mm") is not None
-    }
-    for name, value in readings.items():
-        if not isinstance(value, int | float) or isinstance(value, bool) or value <= 0:
+    if not isinstance(answer.get("candidate_id"), str) or not answer["candidate_id"]:
+        problems.append("it names no candidate_id")
+    for name, entry in answer.get("observations", {}).items():
+        if entry.get("passed") not in (True, False, None):
+            problems.append(f"check {name!r} is not pass, fail or skipped")
+    for name, entry in answer.get("measurements", {}).items():
+        value = entry.get("value_mm")
+        if value is not None and not positive(value):
             problems.append(f"reading {name!r} is not a positive number")
-    if answer["disposition"] == "measured" and not readings and not tested:
-        problems.append("measured, but no reading was taken and no tongue tested")
-    return [f"zcad-core/coupons/{candidate_id}: {problem}" for problem in problems]
+    for name, reading in ((answer.get("fit") or {}).get("readings") or {}).items():
+        if isinstance(reading, str):
+            continue
+        if not isinstance(reading, dict) or not all(
+            isinstance(reading.get(field), bool) for field in SNAP_READINGS
+        ):
+            problems.append(
+                f"rung {name!r} is neither a word nor a full set of readings"
+            )
+        elif reading.get("pull_force_n") is not None and not positive(
+            reading["pull_force_n"]
+        ):
+            problems.append(f"rung {name!r}'s pull force is not a positive number")
+    return [f"{print_id}: {problem}" for problem in problems]
 
 
 def check(trial_id, trial, answer):
@@ -118,8 +123,8 @@ def decided(markdown, outcome, day):
 def record_answers(
     answers, trials_root, *, repository_root, core_answers=None, now=None
 ):
-    """Write each answered trial's result and each answered coupon's answer
-    document (into ``core_answers``); return what was written."""
+    """Write each answered trial's result and each answered zcad-core print's
+    answer document (into ``core_answers``); return what was written."""
     if answers.get("kind") != ANSWERS_KIND:
         raise AnswersError(f"not print-day answers (kind {answers.get('kind')!r})")
     now = now or datetime.now(UTC)
@@ -141,27 +146,29 @@ def record_answers(
             problems.extend(found)
             continue
         plans.append((trial_id, folder, trial, answer))
-    coupons = []
-    for candidate_id, answer in sorted(answers.get("coupons", {}).items()):
+    core = []
+    for print_id, answer in sorted(answers.get("zcad_core", {}).items()):
         if not answer.get("disposition"):
-            skipped.append(f"zcad-core/coupons/{candidate_id}")
+            skipped.append(print_id)
             continue
-        found = check_coupon(candidate_id, answer)
+        found = check_core_answer(print_id, answer)
         if found:
             problems.extend(found)
             continue
-        coupons.append((candidate_id, answer))
-    if coupons and core_answers is None:
-        problems.append("coupon answers need a folder to write them to")
+        core.append((print_id, answer))
+    if core and core_answers is None:
+        problems.append("zcad-core answers need a folder to write them to")
     if problems:
         raise AnswersError("\n".join(problems))
 
     done = Recorded(skipped=skipped)
-    for candidate_id, answer in coupons:
+    for print_id, answer in core:
         core_answers.mkdir(parents=True, exist_ok=True)
-        path = core_answers / f"{candidate_id}.json"
+        # By print, not candidate id: a coupon and a boat may share a folder name.
+        name = print_id.removeprefix("zcad-core/").replace("/", "--")
+        path = core_answers / f"{name}.json"
         path.write_text(json.dumps(answer, indent=2) + "\n", encoding="utf-8")
-        done.coupon_files.append(path)
+        done.core_files.append(path)
 
     for trial_id, folder, trial, answer in plans:
         result = {
@@ -196,15 +203,42 @@ def record_answers(
     return done
 
 
-def run_record_trial(arguments, *, repository_root):
+def plan_in_core(core, core_answers):
+    """What zcad-core's recorder would do with the answer documents: its
+    --dry-run plan, which writes nothing."""
+    run = subprocess.run(
+        [
+            sys.executable,
+            str(core / "scripts" / "record-print-day.py"),
+            str(core_answers),
+            "--evidence-root",
+            str(core / "evidence"),
+            "--dry-run",
+        ],
+        cwd=core,
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode != 0:
+        raise RuntimeError(f"zcad-core's record-print-day.py failed:\n{run.stderr}")
+    return json.loads(run.stdout)
+
+
+def run_record_trial(arguments, *, repository_root, plan=plan_in_core):
     parser = argparse.ArgumentParser(prog="zcad record-trial", description=__doc__)
     parser.add_argument("answers", type=Path, help="JSON from Copy answers")
     parser.add_argument("--trials", type=Path, default=Path("trials"))
     parser.add_argument(
         "--core-answers",
         type=Path,
-        help="Folder for the coupons' zcad-core answer documents "
+        help="Folder for zcad-core's answer documents "
         "(default: <answers>-zcad-core beside the answers file)",
+    )
+    parser.add_argument(
+        "--core",
+        type=Path,
+        help="The zcad-core checkout that records them "
+        "(default: the one zcad_core is installed from)",
     )
     args = parser.parse_args(arguments)
     core_answers = (
@@ -223,17 +257,25 @@ def run_record_trial(arguments, *, repository_root):
         raise SystemExit(2) from None
     for trial_id in done.trials:
         print(f"Recorded {trial_id}")
-    for path in done.coupon_files:
-        print(f"Wrote zcad-core's answer for {path.stem}: {path}")
+    for path in done.core_files:
+        print(f"Wrote zcad-core's answer: {path}")
     for item in done.skipped:
         print(f"Skipped {item}: no outcome yet")
-    if not done.trials and not done.coupon_files:
+    if not done.trials and not done.core_files:
         print("Nothing had an outcome to record.")
-    if done.coupon_files:
-        core = core_evidence_root().parent
-        print(
-            "\nRecord the coupons in zcad-core (check the plan, then drop "
-            "--dry-run):\n"
-            f"  cd {core} && {sys.executable} scripts/record-print-day.py "
-            f"{core_answers} --dry-run"
-        )
+    if not done.core_files:
+        return
+    core = (args.core or core_root()).resolve()
+    command = (
+        f"cd {core} && {sys.executable} scripts/record-print-day.py {core_answers}"
+    )
+    try:
+        steps = plan(core, core_answers)
+    except (OSError, RuntimeError, json.JSONDecodeError) as error:
+        print(f"\nCould not ask zcad-core for its plan: {error}")
+        print(f"See it with:\n  {command} --dry-run")
+        return
+    print("\nzcad-core's plan for them (nothing written yet):")
+    for step in steps:
+        print(f"  {step['print']} ({step['kind']}): {step['action']}")
+    print(f"\nRecord them in zcad-core:\n  {command}")

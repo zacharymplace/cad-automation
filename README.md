@@ -96,12 +96,16 @@ the trial (`watch`, `have`, `optional`, `after`). Pass `--printer-profile` and
 `--slicer-profile` for the A1. A trial that cannot go on the sheet is listed with
 why.
 
-zcad-core's open calibration coupons for the same printer go on the sheet too,
-first, read from the zcad-core checkout's `evidence/coupons/` (`--core-evidence`
-for another folder, `--no-coupons` to leave them off). Each coupon card asks
-zcad-core's checks as Pass or Fail (a tongue you did not bend can be skipped) and
-its measurements as readings in mm, with an outcome of measured or fail. A coupon already recorded is left off; one built
-for another printer, or not yet sliced in zcad-core, is listed with why.
+zcad-core's prints go on the sheet too: every zcad-core design whose latest trial
+is open and whose slice is ready, as zcad-core's own `scripts/build-print-day.py`
+finds them in the zcad-core checkout (`--core` for another checkout, `--no-core`
+to leave them off). Fixtures, enclosures, Gridfinity parts, calibration and joint
+coupons and boats each get their card from that data: checks as Pass or Fail (a
+coupon's tongues and a boat's bridges and marks can be skipped), measurements as
+readings in mm, a joint coupon's rungs, a Gridfinity part's fit, and the
+disposition choices zcad-core takes. Coupons and boats print first. A print
+sliced for another printer, and every design zcad-core leaves off, is listed with
+why. The page lists everything ready; choose what goes on the bed.
 
 After the print day, save the copied answers to a file and record them:
 
@@ -116,13 +120,15 @@ leaves the next print day. Nothing is recorded if any trial's answers are
 incomplete, name an outcome the trial does not allow, or answer an observation
 it does not ask for; a trial with no outcome yet is skipped.
 
-Coupons are recorded by zcad-core, not here. For each answered coupon,
+zcad-core's prints are recorded by zcad-core, not here. For each one answered,
 record-trial writes the answer document zcad-core's `scripts/record-print-day.py`
 reads into `answers-zcad-core/` beside the answers file (`--core-answers` for
-another folder) and prints the command to run in the zcad-core checkout: check
-its `--dry-run` plan, then run it without. A coupon answer with one of its two
-checks unanswered, or measured with neither a reading nor a tested tongue, stops
-the whole recording; a tongue left unanswered is recorded as skipped.
+another folder), asks that script for its `--dry-run` plan (what it will record,
+and what it will skip and why; nothing is written), and prints the command that
+records them, to run in the zcad-core checkout. An answer of the wrong shape (a
+reading that is not a positive number, a rung read with only some of its
+readings) stops the whole recording; whether an answer is finished is
+zcad-core's to say.
 
 ## Outputs
 

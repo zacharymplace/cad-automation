@@ -70,6 +70,11 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--spot);margin:0}
 .reading{display:flex;align-items:center;gap:10px;font:13px var(--f-mono);color:var(--ink-2)}
 input[type=number]{width:8.5em;font:16px var(--f-mono);color:var(--ink);background:var(--paper-2);border:1.5px solid var(--rule);border-radius:0;padding:9px 10px;min-height:44px}
 .outcome.pf{margin:0;flex-wrap:nowrap}.outcome.pf label{flex:0 1 6em}.outcome.pf span{font-size:14px;padding:10px 6px}
+.outcome.pf.many{flex-wrap:wrap}.outcome.pf.many label{flex:1 1 5.5em}
+.obs .span{grid-column:1/-1;font:12px/1.45 var(--f-mono);color:var(--ink-muted);border-top:1px solid var(--rule);padding-top:10px;margin-top:6px}
+.obs .span b{display:block;font:700 13px var(--f-cond);text-transform:uppercase;letter-spacing:.1em;color:var(--ink);margin-bottom:2px}
+.snap{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:6px 10px;align-items:center;font:12px var(--f-mono)}
+.obs input[type=text]{width:100%;font:15px var(--f-body);color:var(--ink);background:var(--paper-2);border:1.5px solid var(--rule);border-radius:0;padding:9px 10px;min-height:44px;margin-top:6px}
 textarea{width:100%;min-height:44px;font:16px/1.4 var(--f-body);color:var(--ink);background:var(--paper-2);
   border:1.5px solid var(--rule);border-radius:0;padding:9px 10px;resize:vertical}
 input[type=number]:focus,textarea:focus,button:focus-visible,input:focus-visible{outline:3px solid var(--spot);outline-offset:1px}
@@ -106,11 +111,11 @@ footer{font:12px var(--f-mono);color:var(--ink-muted);padding:20px 0 40px}
   <hr class="perf">
 
   <h2><span class="side">Side A</span> At the printer</h2>
-  <p class="hint">Print in this order: coupons first, then shortest first. Tick each plate as it comes off the bed.</p>
+  <p class="hint">Print in this order: coupons first, then shortest first; choose what goes on the bed today. Tick each plate as it comes off the bed.</p>
   <div id="plates"></div>
 
   <h2><span class="side">Side B</span> At the bench</h2>
-  <p class="hint">Answer every check and observation (a tongue you did not bend is a skip), take each reading, then choose the outcome. Answers stay in this browser until you clear them.</p>
+  <p class="hint">Answer every check and observation (a tongue, bridge or rung you did not try is a skip), take each reading, then choose the outcome. Answers stay in this browser until you clear them.</p>
   <div id="cards"></div>
 
   <div id="left"></div>
@@ -145,7 +150,7 @@ function save() {
 }
 function trial(id) {
   const t = (answers[id] ||= { printed: {}, observations: {}, outcome: null, notes: "" });
-  t.checks ||= {}; t.measurements ||= {};
+  t.checks ||= {}; t.measurements ||= {}; t.rungs ||= {}; t.fit ||= {};
   return t;
 }
 function stamp(id) { trial(id).updated_at = new Date().toISOString(); }
@@ -167,9 +172,9 @@ function renderHead() {
   const plates = DATA.prints.reduce((n, p) => n + p.plates.length, 0);
   document.getElementById("cat").textContent =
     `PD-${DATA.source_commit || "local"} · print day · ${DATA.printer.name} · ` +
-    `${count("trial")} trials · ${count("coupon")} coupons · ${plates} plates · ${hours(DATA.minutes)} · ${grams(DATA.filament_g)} PETG`;
+    `${count("trial")} trials · ${count("core")} zcad-core prints · ${plates} plates · ${hours(DATA.minutes)} · ${grams(DATA.filament_g)} PETG`;
   document.getElementById("lede").textContent = DATA.prints.length
-    ? `${count("trial")} open trials and ${count("coupon")} calibration coupons on the ${DATA.printer.name}: ${hours(DATA.minutes)} of printing and ${grams(DATA.filament_g)} of PETG, one plate per part.`
+    ? `${count("trial")} open trials and ${count("core")} zcad-core prints ready on the ${DATA.printer.name}: ${hours(DATA.minutes)} of printing and ${grams(DATA.filament_g)} of PETG, one plate per part.`
     : "No open trial is ready to print.";
   document.getElementById("foot").textContent =
     `Generated ${DATA.generated_at} from commit ${DATA.source_commit || "unknown"} with slicer profile ${DATA.slicer_profile_id}. ` +
@@ -197,8 +202,8 @@ function renderPlates() {
       });
       const meta = el("div", { class: "meta" },
         el("span", { text: plate.supports ? `supports from the plate · ${plate.support_minutes} min of it` : "no supports" }),
-        plate.orientation !== "as modelled" ? el("span", { text: plate.orientation }) : null,
-        el("span", { text: plate.size_mm.map((v) => Math.round(v)).join(" × ") + " mm" }),
+        plate.orientation && !plate.orientation.startsWith("as modelled") ? el("span", { text: plate.orientation }) : null,
+        plate.size_mm ? el("span", { text: plate.size_mm.map((v) => Math.round(v)).join(" × ") + " mm" }) : null,
         el("code", { text: plate.gcode }),
         plate.slicer_warning ? el("span", { class: "warn", text: plate.slicer_warning }) : null);
       const row = el("div", { class: "plate" + (box2.checked ? " done" : ""), "data-id": id },
@@ -246,6 +251,8 @@ function renderCards() {
       obs.append(el("label", { for: fid, text: m.name.replace(/_mm$/, "").replaceAll("_", " ") }, el("small", { text: m.guidance })),
         el("div", { class: "reading" }, input, `mm · nominal ${m.nominal_mm}`));
     });
+    renderRungs(p, t, i, obs);
+    if (p.fit) renderFit(p, t, i, obs);
     p.observations.forEach((name, j) => {
       const fid = `o-${i}-${j}`;
       const area = el("textarea", { id: fid, rows: "1" });
@@ -271,6 +278,94 @@ function renderCards() {
   });
 }
 
+const words = (name) => name.replaceAll("_", " ");
+
+// One choice per option; value null clears to "not answered" unless listed.
+function choiceGroup(name, options, current, onPick, many) {
+  const group = el("div", { class: "outcome pf" + (many ? " many" : ""), role: "radiogroup" });
+  for (const [word, value] of options) {
+    const radio = el("input", { type: "radio", name, value: String(word) });
+    radio.checked = current === value;
+    radio.addEventListener("change", () => onPick(value));
+    group.append(el("label", {}, radio, el("span", { text: words(String(word)) })));
+  }
+  return group;
+}
+
+function renderRungs(p, t, i, obs) {
+  let guidance = null;
+  (p.rungs || []).forEach((rung, j) => {
+    if (rung.guidance !== guidance) {
+      guidance = rung.guidance;
+      obs.append(el("div", { class: "span" }, el("b", { text: "Rungs" }), rung.guidance));
+    }
+    const sizes = Object.entries(rung)
+      .filter(([k, v]) => typeof v === "number")
+      .map(([k, v]) => `${words(k.replace(/_mm$/, ""))} ${v}`).join(" · ");
+    const label = el("label", { text: words(rung.name) }, el("small", { text: sizes }));
+    const pick = () => { stamp(p.id); save(); };
+    if (rung.reads.choice) {
+      obs.append(label, choiceGroup(`r-${i}-${j}`, rung.reads.choice.map((w) => [w, w]), t.rungs[rung.name],
+        (v) => { t.rungs[rung.name] = v; pick(); }, true));
+      return;
+    }
+    const reading = (t.rungs[rung.name] ||= {});
+    const box = el("div", { class: "snap" });
+    for (const field of rung.reads.readings) {
+      if (field === "pull_force_n") {
+        const input = el("input", { type: "number", inputmode: "decimal", step: "0.1", min: "0", "aria-label": `${rung.name} pull force` });
+        if (reading.pull_force_n != null) input.value = reading.pull_force_n;
+        input.addEventListener("input", () => {
+          const v = parseFloat(input.value);
+          if (Number.isFinite(v)) reading.pull_force_n = v; else delete reading.pull_force_n;
+          pick();
+        });
+        box.append(el("span", { text: "pull force" }), el("div", { class: "reading" }, input, "N, if you have a scale"));
+      } else {
+        box.append(el("span", { text: words(field) }), choiceGroup(`r-${i}-${j}-${field}`, [["yes", true], ["no", false]],
+          reading[field], (v) => { reading[field] = v; pick(); }));
+      }
+    }
+    obs.append(label, box);
+  });
+}
+
+function renderFit(p, t, i, obs) {
+  const f = t.fit, pick = () => { stamp(p.id); save(); };
+  obs.append(el("div", { class: "span" }, el("b", { text: "Fit" }), p.fit.guidance));
+  const name = el("input", { type: "text", placeholder: "Another generator: its name, and a link or file", "aria-label": "What it was fitted with" });
+  name.value = f.name || "";
+  name.addEventListener("input", () => { f.name = name.value; pick(); });
+  const cell = el("div", {}, choiceGroup(`f-${i}-by`, [["this engine", "this engine"], ["another generator", "another generator"]],
+    f.made_by, (v) => { f.made_by = v; pick(); }, true), name);
+  obs.append(el("label", { text: `fitted with a ${p.fit.mated_with.kind}` }), cell);
+  obs.append(el("label", { text: "feel" }), choiceGroup(`f-${i}-feel`, ["loose", "right", "tight"].map((w) => [w, w]),
+    f.feel, (v) => { f.feel = v; pick(); }));
+  for (const flag of ["seats_flat", "lifts_out", "stacks", "magnets_hold"]) {
+    obs.append(el("label", { text: words(flag) }), choiceGroup(`f-${i}-${flag}`, [["yes", true], ["no", false], ["not tried", null]],
+      f[flag], (v) => { f[flag] = v; pick(); }));
+  }
+}
+
+function coreFit(p, t) {
+  if ((p.rungs || []).length) {
+    const readings = {};
+    for (const rung of p.rungs) {
+      const r = t.rungs[rung.name];
+      if (rung.reads.choice) { if (r) readings[rung.name] = r; continue; }
+      const fields = rung.reads.readings.filter((x) => x !== "pull_force_n");
+      if (r && fields.every((x) => typeof r[x] === "boolean"))
+        readings[rung.name] = { ...Object.fromEntries(fields.map((x) => [x, r[x]])), pull_force_n: r.pull_force_n ?? null };
+    }
+    return { readings };
+  }
+  if (!p.fit) return undefined;
+  const f = t.fit;
+  return { mated_with: { kind: p.fit.mated_with.kind, made_by: f.made_by ?? null, name: f.name || "" },
+    feel: f.feel ?? null, seats_flat: f.seats_flat ?? null, lifts_out: f.lifts_out ?? null,
+    stacks: f.stacks ?? null, magnets_hold: f.magnets_hold ?? null, notes: "" };
+}
+
 function renderLeft() {
   const box = document.getElementById("left");
   box.replaceChildren();
@@ -280,22 +375,23 @@ function renderLeft() {
 }
 
 function coreAnswer(p, t) {
-  // zcad-core's record-print-day.py answer document, one per coupon
+  // zcad-core's record-print-day.py answer document, one per print
   return {
     candidate_id: p.candidate_id,
     observations: Object.fromEntries(p.checks.map((c) => [c.name, { passed: t.checks[c.name] ?? null, notes: "" }])),
     measurements: Object.fromEntries(p.measurements.map((m) => [m.name, {
       nominal_mm: m.nominal_mm, value_mm: t.measurements[m.name] ?? null, guidance: m.guidance, notes: "" }])),
-    disposition: t.outcome || "", operator_notes: t.notes || "", printed: t.printed, updated_at: t.updated_at };
+    fit: coreFit(p, t), disposition: t.outcome || "", operator_notes: t.notes || "", printed: t.printed, updated_at: t.updated_at };
 }
 
 function exported() {
-  const trials = {}, coupons = {};
+  const trials = {}, core = {};
+  const some = (o) => Object.keys(o || {}).length > 0;
   for (const p of DATA.prints) {
     const t = answers[p.id];
-    if (p.kind === "coupon") {
-      const touched = t && (t.outcome || Object.keys(t.checks || {}).length || Object.keys(t.measurements || {}).length || Object.values(t.printed).some(Boolean) || t.notes.trim());
-      if (touched) coupons[p.candidate_id] = coreAnswer(p, trial(p.id));
+    if (p.kind === "core") {
+      const touched = t && (t.outcome || some(t.checks) || some(t.measurements) || Object.values(t.rungs || {}).some((r) => typeof r === "string" || some(r)) || some(t.fit) || Object.values(t.printed).some(Boolean) || t.notes.trim());
+      if (touched) core[p.id] = coreAnswer(p, trial(p.id));
       continue;
     }
     const answered = t && (Object.values(t.printed).some(Boolean) || Object.values(t.observations).some((v) => v.trim()) || t.outcome || t.notes.trim());
@@ -303,7 +399,7 @@ function exported() {
   }
   return { schema_version: "1.0", kind: "zcad-print-day-answers", generated_at: DATA.generated_at,
     source_commit: DATA.source_commit, printer_profile_id: DATA.printer.profile_id,
-    slicer_profile_id: DATA.slicer_profile_id, copied_at: new Date().toISOString(), trials, coupons };
+    slicer_profile_id: DATA.slicer_profile_id, copied_at: new Date().toISOString(), trials, zcad_core: core };
 }
 
 function refresh() {
