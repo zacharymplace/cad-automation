@@ -26,13 +26,19 @@ REPOSITORY = Path(__file__).parents[1]
 PICO2 = parse_board_display_design({"schema_version": "1", "product": "PICO2_OLED"})
 
 
-def write_profile(tmp_path, **means):
+PRINTER = {"profile_id": "test-printer"}
+PETG = {"profile_id": "petg"}
+
+
+def write_profile(tmp_path, printer="test-printer", **means):
     path = tmp_path / "test-printer-petg.json"
     path.write_text(
         json.dumps(
             {
                 "schema_version": COMPENSATION_SCHEMA_VERSION,
                 "profile_id": "test-printer-petg",
+                "printer_profile_id": printer,
+                "material_profile_id": "petg",
                 "version": 2,
                 "figures": {
                     figure: {"mean_mm": mean, "stdev_mm": 0.01, "samples": 3}
@@ -47,7 +53,9 @@ def write_profile(tmp_path, **means):
 def test_a_profile_gives_its_hole_and_side_gap_figures_with_its_reference(tmp_path):
     path = write_profile(tmp_path, hole_shortfall_mm=0.184, side_gap_shortfall_mm=0.07)
 
-    compensation = load_compensation(path)
+    compensation = load_compensation(
+        path, printer_profile=PRINTER, material_profile=PETG
+    )
 
     assert compensation.hole_mm == 0.18 and compensation.side_gap_mm == 0.07
     assert compensation.profile["profile_id"] == "test-printer-petg"
@@ -56,10 +64,18 @@ def test_a_profile_gives_its_hole_and_side_gap_figures_with_its_reference(tmp_pa
 
 
 def test_a_figure_beyond_reason_is_clamped_and_a_missing_one_is_zero(tmp_path):
-    clamped = load_compensation(write_profile(tmp_path, hole_shortfall_mm=1.6))
+    clamped = load_compensation(
+        write_profile(tmp_path, hole_shortfall_mm=1.6),
+        printer_profile=PRINTER,
+        material_profile=PETG,
+    )
 
     assert clamped.hole_mm == 1.0 and clamped.side_gap_mm == 0.0
-    side = load_compensation(write_profile(tmp_path, side_gap_shortfall_mm=0.9))
+    side = load_compensation(
+        write_profile(tmp_path, side_gap_shortfall_mm=0.9),
+        printer_profile=PRINTER,
+        material_profile=PETG,
+    )
     assert side.side_gap_mm == 0.5
 
 
@@ -67,7 +83,39 @@ def test_a_profile_with_neither_figure_is_refused(tmp_path):
     path = write_profile(tmp_path, vertical_play_shortfall_mm=0.1)
 
     with pytest.raises(ValueError, match="neither a hole nor a side-gap figure"):
-        load_compensation(path)
+        load_compensation(path, printer_profile=PRINTER, material_profile=PETG)
+
+
+def test_a_profile_measured_on_another_printer_is_refused(tmp_path):
+    path = write_profile(tmp_path, printer="bambu-lab-a1", hole_shortfall_mm=0.2)
+
+    with pytest.raises(
+        ValueError, match="measured with printer bambu-lab-a1, but this build"
+    ):
+        load_compensation(
+            path,
+            printer_profile={"profile_id": "bambu-lab-a1-mini"},
+            material_profile=PETG,
+        )
+
+
+def test_a_profile_measured_in_another_material_is_refused(tmp_path):
+    path = write_profile(tmp_path, hole_shortfall_mm=0.2)
+
+    with pytest.raises(ValueError, match="material petg, but this build is for pla"):
+        load_compensation(
+            path, printer_profile=PRINTER, material_profile={"profile_id": "pla"}
+        )
+
+
+def test_a_profile_that_names_no_printer_is_refused(tmp_path):
+    path = write_profile(tmp_path, hole_shortfall_mm=0.2)
+    document = json.loads(path.read_text())
+    del document["printer_profile_id"]
+    path.write_text(json.dumps(document))
+
+    with pytest.raises(ValueError, match="names no printer"):
+        load_compensation(path, printer_profile=PRINTER, material_profile=PETG)
 
 
 def test_a_board_display_policy_takes_holes_and_side_gaps(tmp_path):
@@ -165,12 +213,17 @@ def test_a_compensated_build_writes_its_record_and_a_plain_one_removes_it(
     from zcad.cli import main
 
     profile = write_profile(
-        tmp_path, hole_shortfall_mm=0.18, side_gap_shortfall_mm=0.06
+        tmp_path,
+        printer="bambu-lab-a1-mini",
+        hole_shortfall_mm=0.18,
+        side_gap_shortfall_mm=0.06,
     )
     design = tmp_path / "pico2.json"
     design.write_text(json.dumps({"schema_version": "1", "product": "PICO2_OLED"}))
     output = tmp_path / "out"
+    printer = REPOSITORY / "profiles/printers/bambu-lab-a1-mini.json"
     build = ["zcad", "design", "build", str(design), "--output", str(output)]
+    build += ["--printer-profile", str(printer)]
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("sys.argv", [*build, "--compensation-profile", str(profile)])

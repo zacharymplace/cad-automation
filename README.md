@@ -59,15 +59,22 @@ nothing runs there.
 zcad-core pools measured coupon trials for one printer and material into a
 compensation profile (`profiles/compensation/<printer>-<material>.json` in the
 zcad-core checkout). None exists until zcad-core's coupon trials for that printer
-and material are measured. Give one to a build and the enclosure is modelled for
-that printer:
+and material are measured. Give one to a build, with the printer it was measured
+on, and the enclosure is modelled for that printer:
 
 ```bash
 zcad design build designs/board-display/pico2-oled.example.json \
+  --printer-profile profiles/printers/bambu-lab-a1-mini.json \
   --compensation-profile ../zcad-core/profiles/compensation/bambu-lab-a1-mini-petg.json
 zcad designs/electronics/default-enclosure.json \
+  --printer-profile profiles/printers/bambu-lab-a1-mini.json \
   --compensation-profile ../zcad-core/profiles/compensation/bambu-lab-a1-mini-petg.json
 ```
+
+A profile measured on a printer other than the build's `--printer-profile` is
+refused, including the default `default-fdm`. So is one measured in a material
+other than `--material-profile` (default PETG), and one that names no printer or
+material: one printer's or material's shortfalls say nothing about another's.
 
 - The profile's hole shortfall is added to every hole: screw holes, printed
   standoff holes, heat-set insert pockets and their pilots. An insert boss keeps

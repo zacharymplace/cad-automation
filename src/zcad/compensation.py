@@ -108,10 +108,28 @@ def clamped(value, bounds):
     return round(min(max(value, low), high), 2)
 
 
-def load_compensation(path):
-    """The compensation a zcad-core profile gives; refused if it has neither
-    a hole nor a side-gap figure."""
+def load_compensation(path, *, printer_profile, material_profile):
+    """The compensation a zcad-core profile gives for a build on
+    ``printer_profile`` in ``material_profile``. Refused if the profile was
+    measured on another printer or material, names none, or has neither a
+    hole nor a side-gap figure: one printer's or material's shortfalls say
+    nothing about another's."""
     profile = load_compensation_profile(Path(path))
+    for what, field, build_profile in (
+        ("printer", "printer_profile_id", printer_profile),
+        ("material", "material_profile_id", material_profile),
+    ):
+        measured = profile.payload.get(field)
+        wanted = build_profile["profile_id"]
+        if measured is None:
+            raise ValueError(
+                f"{path} names no {what}, so it cannot be matched to {wanted}"
+            )
+        if measured != wanted:
+            raise ValueError(
+                f"{path} was measured with {what} {measured}, but this build is "
+                f"for {wanted}; pass --{what}-profile for {measured}"
+            )
     hole = profile.mean("hole_shortfall_mm")
     side_gap = profile.mean("side_gap_shortfall_mm")
     if hole is None and side_gap is None:

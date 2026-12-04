@@ -308,7 +308,8 @@ def generate_parts(
 
 
 COMPENSATION_PROFILE_HELP = (
-    "a zcad-core compensation profile for this printer and material: its "
+    "a zcad-core compensation profile measured on the --printer-profile "
+    "printer with the --material-profile material: its "
     "measured hole shortfall is added to every hole, and its side gap to each "
     "side of a clearance around a part that is not printed; without it, "
     "nothing changes"
@@ -535,18 +536,21 @@ def _run_design_build_command(
 
     design = load_board_display_design(args.design)
     policy = BoardDisplayEnclosureParameters(label=design.product)
+    printer_profile = load_printer_profile(args.printer_profile)
+    material_profile = load_material_profile(args.material_profile)
     record = None
 
     if args.compensation_profile is not None:
-        compensation = load_compensation(args.compensation_profile)
+        compensation = load_compensation(
+            args.compensation_profile,
+            printer_profile=printer_profile,
+            material_profile=material_profile,
+        )
         policy, changes = compensate_board_display(policy, compensation)
         report_compensation(compensation, changes)
         record = compensation.record(changes)
 
     parts = build_board_display_enclosure(design, policy)
-
-    printer_profile = load_printer_profile(args.printer_profile)
-    material_profile = load_material_profile(args.material_profile)
 
     validation_issues = validate_design_and_parts(
         design_type="board_display_enclosure",
@@ -858,19 +862,22 @@ def run(
 
     args = build_parser().parse_args(arguments)
     design = read_design(args.design)
+    printer_profile = load_printer_profile(args.printer_profile)
+    material_profile = load_material_profile(args.material_profile)
     record = None
 
     if args.compensation_profile is not None:
-        compensation = load_compensation(args.compensation_profile)
+        compensation = load_compensation(
+            args.compensation_profile,
+            printer_profile=printer_profile,
+            material_profile=material_profile,
+        )
         design, changes = compensate_design(design, compensation)
         report_compensation(compensation, changes)
         record = compensation.record(changes)
 
     parts = generate_parts(design)
     expected_parts = tuple(parts)
-
-    printer_profile = load_printer_profile(args.printer_profile)
-    material_profile = load_material_profile(args.material_profile)
 
     validation_issues = validate_design_and_parts(
         design_type=design["type"],
