@@ -2,11 +2,13 @@
 
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from zcad_core.profiles.compensation import COMPENSATION_SCHEMA_VERSION
 
 from zcad.compensation import (
+    DESIGN_FITS,
     Compensation,
     compensate_board_display,
     compensate_design,
@@ -20,6 +22,7 @@ from zcad.generators.board_display_enclosure import (
     build_board_display_enclosure_result,
 )
 
+REPOSITORY = Path(__file__).parents[1]
 PICO2 = parse_board_display_design({"schema_version": "1", "product": "PICO2_OLED"})
 
 
@@ -186,3 +189,105 @@ def test_a_compensated_build_writes_its_record_and_a_plain_one_removes_it(
         patch.setattr("sys.argv", build)
         main()
     assert not (output / "pico2-oled.compensation.json").exists()
+
+
+def calibration_design(name):
+    from zcad.cli import read_design
+
+    return read_design(REPOSITORY / "designs" / "calibration" / name)
+
+
+def test_a_pico2_fit_test_takes_what_the_enclosure_takes():
+    design = calibration_design("pico2-oled-clips-reference.json")
+
+    compensated, changes = compensate_design(
+        design, Compensation(hole_mm=0.2, side_gap_mm=0.1)
+    )
+
+    assert {entry["parameter"]: entry["to"] for entry in changes} == {
+        "mounting_hole_clearance_mm": 0.7,
+        "board_clearance_mm": 2.1,
+        "display_module_clearance_mm": 0.6,
+        "display_window_clearance_mm": 0.5,
+        # Not in the design: its default, 0.3, is what grows.
+        "retention_clearance_mm": 0.4,
+        # Added once across the whole opening, so both sides' worth.
+        "usb_width_clearance_mm": 0.8,
+    }
+    parameters = compensated["parameters"]
+    assert parameters["lid_clearance_mm"] == design["parameters"]["lid_clearance_mm"]
+    assert parameters.get("usb_height_clearance_mm") == design["parameters"].get(
+        "usb_height_clearance_mm"
+    )
+
+
+def test_the_usb_opening_widens_by_both_sides_even_when_a_plug_sets_it():
+    from zcad.generators.calibration.pico2_enclosure_fit import (
+        Pico2EnclosureFitParameters,
+        _connector_cutout_parameters,
+    )
+
+    compensation = Compensation(side_gap_mm=0.1)
+    for name in ("pico2-enclosure-fit.json", "pico2-oled-clips-usb-test-envelope.json"):
+        design = calibration_design(name)
+        compensated, _ = compensate_design(design, compensation)
+
+        def opening(parameters):
+            return _connector_cutout_parameters(
+                Pico2EnclosureFitParameters(**parameters)
+            ).opening_width_mm
+
+        assert opening(compensated["parameters"]) == pytest.approx(
+            opening(design["parameters"]) + 0.2
+        ), name
+
+
+def test_every_pico2_fit_test_builds_and_validates_compensated():
+    from zcad_core.profiles.loading import load_printer_profile
+    from zcad_core.validation.profile_rules import validate_design_and_parts
+
+    from zcad.cli import generate_parts
+
+    printer = load_printer_profile(
+        REPOSITORY / "profiles/printers/bambu-lab-a1-mini.json"
+    )
+    compensation = Compensation(hole_mm=1.0, side_gap_mm=0.5)
+    for path in sorted((REPOSITORY / "designs" / "calibration").glob("pico2*.json")):
+        design, changes = compensate_design(calibration_design(path.name), compensation)
+        assert changes, path.name
+        issues = validate_design_and_parts(
+            design_type=design["type"],
+            parameters=design["parameters"],
+            parts=generate_parts(design),
+            printer_profile=printer,
+        )
+        assert not [issue for issue in issues if issue.severity == "error"], path.name
+
+
+def test_a_fit_left_to_its_fastener_is_refused():
+    design = {"type": "pico2_mount_coupon", "parameters": {}}
+
+    with pytest.raises(ValueError, match="mounting_hole_clearance_mm is left"):
+        compensate_design(design, Compensation(hole_mm=0.2))
+    # Without a hole figure, there is nothing to refuse.
+    assert compensate_design(design, Compensation(side_gap_mm=0.1)) == (design, [])
+
+
+def test_no_measuring_coupon_in_the_catalog_takes_compensation():
+    from zcad.cli import read_design
+
+    catalog = json.loads(
+        (REPOSITORY / "designs/validation-catalog.example.json").read_text()
+    )
+    maximal = Compensation(hole_mm=1.0, side_gap_mm=0.5)
+    measuring = {
+        "tolerance_coupon",
+        "fit_coupon",
+        "display_window_coupon",
+        "insert_boss_coupon",
+    }
+    assert not measuring & set(DESIGN_FITS)
+    for name in catalog["designs"]:
+        design = read_design(REPOSITORY / "designs" / name)
+        _, changes = compensate_design(design, maximal)
+        assert bool(changes) == (design["type"] in DESIGN_FITS), name

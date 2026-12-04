@@ -78,13 +78,27 @@ zcad designs/electronics/default-enclosure.json \
   clamped to −0.1 to 0.5 mm.
 - Gaps between two printed parts (a lid, a snap clip) are left alone. Their figure
   belongs to a joint profile, not this one.
-- Coupons are never compensated: they are what does the measuring.
+- The Pico 2 fit tests (`pico2_enclosure_fit` and `pico2_mount_coupon` in
+  `designs/calibration/`) check the enclosure as it will be built, so they take
+  the same figures:
+  - holes: the mounting-hole clearance;
+  - side gaps: the board, display module, display window and clip-retainer
+    clearances, and the USB plug's clearance;
+  - twice the side gap: the USB width clearance, which is added once across the
+    whole opening.
+
+  The USB opening's height and the clips' drop are vertical, which the side gap
+  doesn't measure, so they're left alone. A fit test whose hole clearance is left
+  to its fastener is refused, since it has no size to add to.
+- The coupons that measure (`tolerance_coupon`, `fit_coupon`,
+  `display_window_coupon`, `insert_boss_coupon`) are never compensated.
 
 The build prints each size it changed, from and to. It writes
 `<design>.compensation.json` beside the parts, recording the profile's id,
-version, path and SHA-256, the figures used, the changes and the parts. The fit
-checks expect the compensated sizes. A build without a profile changes nothing
-and removes any record an earlier build left in that folder.
+version, path and SHA-256, the figures used, the changes and the parts. A
+board-display enclosure's fit checks expect the compensated sizes; the Pico 2
+fit tests have no feature checks of their own. A build without a profile changes
+nothing and removes any record an earlier build left in that folder.
 
 For now only the two build commands take a profile. `verify-fit`, `analyze`,
 bundles, `slice-catalog` and the print day still build as modelled.

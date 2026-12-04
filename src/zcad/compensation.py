@@ -21,11 +21,17 @@ parts built with them.
 """
 
 import json
-from dataclasses import dataclass, replace
+from dataclasses import MISSING, dataclass, fields, replace
 from pathlib import Path
 
 from zcad_core.features.enclosure_model import HOLE_COMPENSATION_RANGE_MM
 from zcad_core.profiles import load_compensation_profile
+
+from zcad.generators.calibration.pico2_enclosure_fit import (
+    Pico2EnclosureFitParameters,
+)
+from zcad.generators.calibration.pico2_mount_coupon import Pico2MountCouponParameters
+from zcad.generators.enclosure import EnclosureParameters
 
 SIDE_GAP_RANGE_MM = tuple(bound / 2 for bound in HOLE_COMPENSATION_RANGE_MM)
 
@@ -36,10 +42,46 @@ BOARD_DISPLAY_SIDE_GAPS = (
     "display_window_clearance_mm",
 )
 
-# The fits a design type's parameters model, and which figure each takes. A
-# type that is not here (a coupon, which measures, among others) has none.
+
+@dataclass(frozen=True)
+class Fit:
+    """A parameter that sizes a fit: the figure it takes, and how many times.
+
+    A diameter takes the hole figure once. A clearance on each side of a part
+    that is not printed takes the side gap once; one added once across a whole
+    opening (both its sides) takes it twice."""
+
+    figure: str
+    times: int = 1
+
+
+# The fits each design type's parameters model, with the class that gives a
+# parameter's default when a design leaves it out. A dotted name is a field of
+# a nested object, compensated only when the design has that object. A type
+# that is not here (a coupon, which measures, among others) has none.
 DESIGN_FITS = {
-    "enclosure": {"mounting_hole_diameter": "hole"},
+    "enclosure": (EnclosureParameters, {"mounting_hole_diameter": Fit("hole")}),
+    # The Pico 2 fit tests check the enclosure as it will be built, so they
+    # take what the enclosure takes. The lid and clip gaps are printed against
+    # printed; the USB opening's height and the clip's drop are vertical, which
+    # the side gap does not measure; the board-to-display gap is between two
+    # parts that are not printed.
+    "pico2_enclosure_fit": (
+        Pico2EnclosureFitParameters,
+        {
+            "mounting_hole_clearance_mm": Fit("hole"),
+            "board_clearance_mm": Fit("side_gap"),
+            "display_module_clearance_mm": Fit("side_gap"),
+            "display_window_clearance_mm": Fit("side_gap"),
+            "retention_clearance_mm": Fit("side_gap"),
+            "usb_width_clearance_mm": Fit("side_gap", times=2),
+            "usb_plug.clearance_mm": Fit("side_gap"),
+        },
+    ),
+    "pico2_mount_coupon": (
+        Pico2MountCouponParameters,
+        {"mounting_hole_clearance_mm": Fit("hole")},
+    ),
 }
 
 
@@ -105,17 +147,44 @@ def compensate_board_display(policy, compensation):
     return replace(policy, **updates), changes
 
 
+def default_of(parameters_class, name):
+    for field in fields(parameters_class):
+        if field.name == name and field.default is not MISSING:
+            return field.default
+    return None
+
+
 def compensate_design(design, compensation):
     """A design whose parameters model fits, with the compensation applied to
-    them, and the sizes it changed; any other design as it is."""
+    them, and the sizes it changed; any other design as it is. A fit left to
+    a default of None (worked out later, from a fastener) is refused: there is
+    no size to add to."""
+    if design["type"] not in DESIGN_FITS:
+        return design, []
+    parameters_class, design_fits = DESIGN_FITS[design["type"]]
     amounts = {"hole": compensation.hole_mm, "side_gap": compensation.side_gap_mm}
     parameters = dict(design["parameters"])
     changes = []
-    for name, figure in DESIGN_FITS.get(design["type"], {}).items():
-        if name in parameters and amounts[figure]:
-            before = parameters[name]
-            parameters[name] = round(before + amounts[figure], 3)
-            changes.append(change(name, before, parameters[name]))
+    for name, fit in design_fits.items():
+        amount = amounts[fit.figure] * fit.times
+        if not amount:
+            continue
+        holder, key = parameters, name
+        if "." in name:
+            outer, key = name.split(".", 1)
+            if not isinstance(parameters.get(outer), dict):
+                continue
+            holder = parameters[outer] = dict(parameters[outer])
+            before = holder.get(key)
+        else:
+            before = holder.get(key, default_of(parameters_class, key))
+        if before is None:
+            raise ValueError(
+                f"{name} is left to be worked out, so there is no size to "
+                "compensate; give it a value"
+            )
+        holder[key] = max(0.0, round(before + amount, 3))
+        changes.append(change(name, before, holder[key]))
     return {**design, "parameters": parameters}, changes
 
 
