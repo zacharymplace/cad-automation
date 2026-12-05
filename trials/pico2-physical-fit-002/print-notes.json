@@ -6,6 +6,6 @@
     "Calipers"
   ],
   "watch": [
-    "The lid is modelled as assembled, so only its lip touches the bed and it prints with supports: check the support comes away cleanly from the lip."
+    "The lid prints face down with its engraved label on the bed: check the letters have not closed up in the first layers."
   ]
 }

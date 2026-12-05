@@ -122,6 +122,9 @@ class BoardDisplayEnclosureParameters:
     label: str = "Z$ CAD"
     label_size_mm: float = 6.0
     label_height_mm: float = 0.6
+    # Engraved, so the lid's top is flat and it prints face down, without the
+    # supports a raised label would need under its lip.
+    label_style: str = "engraved"
 
     def validate(self) -> None:
         """Validate enclosure manufacturing policy."""
@@ -270,6 +273,7 @@ def _resolve_enclosure_build_inputs(
         label=policy.label,
         label_size=policy.label_size_mm,
         label_height=policy.label_height_mm,
+        label_style=policy.label_style,
     )
 
     return (

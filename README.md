@@ -35,7 +35,12 @@ zcad designs/example-tray.json
 A board-display enclosure (`designs/board-display/*.json`: a registered board and
 display, with `schema_version` and `product` in place of `type`) builds the same
 way. It makes the same parts as `zcad design build`, so it can go anywhere a design
-can: the validation catalog, `slice-catalog`, or a trial on the print day.
+can: the validation catalog, `slice-catalog`, or a trial on the print day. Its lid's
+label is engraved rather than raised, so the lid's top is flat and it slices face
+down without supports. The XIAO lid is the exception: its large display window
+puts it just under zcad-core's bed-contact line, so it still gets supports.
+An `enclosure` design's label stays raised unless it sets `"label_style":
+"engraved"`.
 
 ## Validate
 

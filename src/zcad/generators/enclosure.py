@@ -7,11 +7,13 @@ from zcad_core.features import (
     InsertBossParameters,
     add_heat_set_insert_boss,
 )
-from zcad_core.features.labels import add_embossed_label
+from zcad_core.features.labels import add_embossed_label, add_engraved_label
 from zcad_core.hardware import (
     BoardEdge,
     get_fastener,
 )
+
+LABEL_STYLES = ("embossed", "engraved")
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,9 @@ class EnclosureParameters:
     label: str = "Z$ CAD"
     label_size: float = 6.0
     label_height: float = 0.6
+    # "embossed" raises the label label_height off the lid; "engraved" cuts it
+    # label_height in, leaving the lid's top flat so it can print face down.
+    label_style: str = "embossed"
 
     corner_insert_fastener: str | None = None
     corner_insert_wall_mm: float = 1.8
@@ -78,6 +83,12 @@ class EnclosureParameters:
 
         if not self.label.strip():
             raise ValueError("label cannot be empty")
+
+        if self.label_style not in LABEL_STYLES:
+            raise ValueError(f"label_style must be one of {', '.join(LABEL_STYLES)}")
+
+        if self.label_style == "engraved" and self.label_height >= self.lid_thickness:
+            raise ValueError("an engraved label_height must be less than lid_thickness")
 
         if self.corner_insert_wall_mm <= 0:
             raise ValueError("corner_insert_wall_mm must be greater than zero")
@@ -367,6 +378,17 @@ def _build_lid(
 
     lip_ring = lip_outer.cut(lip_inner)
     lid = lid.union(lip_ring)
+
+    if parameters.label_style == "engraved":
+        return add_engraved_label(
+            lid,
+            text=parameters.label,
+            x=0,
+            y=0,
+            base_height=parameters.lid_thickness,
+            text_size=parameters.label_size,
+            engrave_depth=parameters.label_height,
+        )
 
     return add_embossed_label(
         lid,

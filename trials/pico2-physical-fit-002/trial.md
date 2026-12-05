@@ -19,7 +19,8 @@ trial 001, which printed a frozen package from the older fit-test generator.
 - layer height
 - compensation profile (none, or its id and version)
 - body print result
-- lid print result (it prints with supports under its lip)
+- lid print result (it prints face down)
+- label legibility (engraved, printed against the bed)
 - body-to-lid fit
 - Pico 2 seating on the printed standoffs
 - standoff screw fit
