@@ -202,7 +202,7 @@ function renderPlates() {
         trial(p.id).printed[plate.part] = box2.checked; stamp(p.id); save(); row.classList.toggle("done", box2.checked);
       });
       const meta = el("div", { class: "meta" },
-        el("span", { text: plate.supports ? `supports from the plate · ${plate.support_minutes} min of it` : "no supports" }),
+        el("span", { text: plate.supports_built ? `supports from the plate · ${plate.support_minutes} min of it` : "no supports" }),
         plate.orientation && !plate.orientation.startsWith("as modelled") ? el("span", { text: plate.orientation }) : null,
         plate.size_mm ? el("span", { text: plate.size_mm.map((v) => Math.round(v)).join(" × ") + " mm" }) : null,
         el("code", { text: plate.gcode }),

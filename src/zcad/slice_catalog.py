@@ -132,7 +132,11 @@ def slice_part(
         "size_mm": [round(v, 1) for v in size_of(shape)],
         "orientation": orientation,
         "bed_share": round(contact.share, 2),
+        # Allowed: Bambu was told to build support from the plate where needed.
         "supports": contact.needs_support,
+        # Built: it found an overhang and did. A part laid flat that is only
+        # allowed support gets none, at no cost.
+        "supports_built": support_seconds > 0,
         "seconds": summary["estimated_print_time_seconds"],
         "minutes": round(summary["estimated_print_time_seconds"] / 60),
         "support_minutes": round(support_seconds / 60),
@@ -215,7 +219,7 @@ def summary_line(item):
     if item["status"] != "SLICED":
         return f"{item['status']}: {item.get('message') or item['error']['message']}"
     hours = item["minutes"] / 60
-    supported = sum(part["supports"] for part in item["parts"].values())
+    supported = sum(part["supports_built"] for part in item["parts"].values())
     note = f", supports on {supported} part(s)" if supported else ""
     if item.get("compensation"):
         note += ", compensated"

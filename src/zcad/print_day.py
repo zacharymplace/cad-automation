@@ -308,6 +308,7 @@ def core_plate(core, entry, plate, output):
         "part": part,
         "orientation": summary.get("orientation") or "as modelled",
         "supports": summary.get("applied_settings", {}).get("enable_support") == "1",
+        "supports_built": support_seconds > 0,
         "minutes": round(plate["minutes"]),
         "support_minutes": round(support_seconds / 60),
         "filament_g": round(plate["grams"], 1),

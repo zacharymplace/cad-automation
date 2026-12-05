@@ -37,8 +37,9 @@ display, with `schema_version` and `product` in place of `type`) builds the same
 way. It makes the same parts as `zcad design build`, so it can go anywhere a design
 can: the validation catalog, `slice-catalog`, or a trial on the print day. Its lid's
 label is engraved rather than raised, so the lid's top is flat and it slices face
-down without supports. The XIAO lid is the exception: its large display window
-puts it just under zcad-core's bed-contact line, so it still gets supports.
+down without supports. (The XIAO lid's large display window puts it just under
+zcad-core's bed-contact line, so it is sliced with supports allowed, but lying
+flat it has no overhang and Bambu builds none.)
 An `enclosure` design's label stays raised unless it sets `"label_style":
 "engraved"`.
 
@@ -139,8 +140,12 @@ the A1; ten are too big for the A1 mini.
 
 Each part is exported as usual and sliced on its own plate, as modelled. A part
 with less than half its footprint on the bed is turned onto a better face, or
-sliced with supports from the build plate when no face is better. A design too
-big for the bed is listed as `TOO_BIG` and not sliced. `--design PATH` (repeatable)
+sliced with supports from the build plate when no face is better. Bambu then
+builds support only under a real overhang. A part counts as supported (in the
+text report, and on the print-day page) only if it got some: each part's
+`supports_built` in `slice-report.json` records that, and `supports` records
+that it was allowed. A design too big for the bed is listed as `TOO_BIG` and
+not sliced. `--design PATH` (repeatable)
 slices only those catalog entries. The output folder holds the exports, each
 part's G-code and `slice-summary.json`, and `slice-report.json` for the whole
 run. The full catalog takes about five minutes.

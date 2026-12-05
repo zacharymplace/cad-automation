@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import cadquery as cq
 import pytest
 
-from zcad.slice_catalog import fits, run_slice_catalog, slice_design
+from zcad.slice_catalog import fits, run_slice_catalog, slice_design, summary_line
 
 BED = {"x": 180, "y": 180, "z": 180}
 PRINTER = {"profile_id": "test-printer", "build_volume_mm": BED}
@@ -284,3 +284,28 @@ def test_a_profile_cannot_be_matched_to_a_slicer_profile_without_a_material(
     with pytest.raises(SystemExit):
         run(tmp_path, "--compensation-profile", str(compensation_profile(tmp_path)))
     assert "names no material" in capsys.readouterr().out
+
+
+def plate_between_pins():
+    """No face of its bounding box lets it lie flat: supports are allowed."""
+    plate = cq.Workplane().box(40, 40, 3)
+    pin = cq.Workplane().circle(2).extrude(5)
+    return plate.union(pin.translate((0, 0, 1.5))).union(pin.translate((0, 0, -6.5)))
+
+
+def test_a_part_counts_as_supported_only_if_bambu_built_some(tmp_path):
+    class NoOverhangFound(FakeSlicer):
+        def __call__(self, models, output, **options):
+            sliced = super().__call__(models, output, **options)
+            sliced.summary["feature_type_times_seconds"]["Support"] = 0
+            return sliced
+
+    built = slice_one({"main": plate_between_pins()}, tmp_path, FakeSlicer())
+    none = slice_one({"main": plate_between_pins()}, tmp_path / "b", NoOverhangFound())
+
+    for entry in (built, none):
+        assert entry["parts"]["main"]["supports"] is True
+    assert built["parts"]["main"]["supports_built"] is True
+    assert none["parts"]["main"]["supports_built"] is False
+    assert summary_line({"status": "SLICED", **built}).endswith("supports on 1 part(s)")
+    assert "supports" not in summary_line({"status": "SLICED", **none})

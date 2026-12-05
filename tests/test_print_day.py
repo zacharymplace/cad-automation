@@ -509,3 +509,38 @@ def test_without_a_profile_nothing_is_compensated(tmp_path):
 
     assert data["compensation"] is None
     assert data["prints"][0]["compensation"] is None
+
+
+def test_a_core_plate_counts_as_supported_only_if_bambu_built_some(tmp_path):
+    from zcad.print_day import core_plate
+
+    folder = tmp_path / "evidence" / "lid" / "slice"
+    folder.mkdir(parents=True)
+    (folder / "plate_1.gcode").write_text("G1\\n")
+
+    def plate(support_seconds):
+        (folder / "slice-summary.json").write_text(
+            json.dumps(
+                {
+                    "applied_settings": {"enable_support": "1"},
+                    "feature_type_times_seconds": {"Support": support_seconds},
+                }
+            )
+        )
+        _, found = core_plate(
+            tmp_path,
+            {"id": "lid", "record": "lid.json"},
+            {
+                "plate": "slice",
+                "part": "lid",
+                "gcode": "evidence/lid/slice/plate_1.gcode",
+                "minutes": 10,
+                "grams": 3.0,
+                "warning": "",
+            },
+            tmp_path / f"out-{support_seconds}",
+        )
+        return found
+
+    assert plate(0)["supports"] is True and plate(0)["supports_built"] is False
+    assert plate(120)["supports_built"] is True
