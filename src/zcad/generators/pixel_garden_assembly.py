@@ -127,8 +127,25 @@ def build_garden_assembly(spec: dict) -> tuple[cq.Assembly, dict]:
     return assembly, report
 
 
-def export_garden_assembly(source: Path, output: Path) -> dict:
+def export_garden_assembly(
+    source: Path,
+    output: Path,
+    *,
+    lineage_runtime: Path | None = None,
+    lineage_document: str | None = None,
+    lineage_parent: Path | None = None,
+) -> dict:
     """Publish into a new directory; keep existing outputs untouched."""
+    lineage_requested = any(
+        value is not None
+        for value in (lineage_runtime, lineage_document, lineage_parent)
+    )
+    if lineage_requested:
+        if lineage_runtime is None or lineage_document is None:
+            raise ValueError("Lineage requires both a runtime and document UUID")
+        from zcad.generators.garden_lineage import verify_runtime
+
+        verify_runtime(lineage_runtime)
     data = source.read_bytes()
     assembly, report = build_garden_assembly(json.loads(data))
     output = output.absolute()
@@ -146,9 +163,16 @@ def export_garden_assembly(source: Path, output: Path) -> dict:
         preview.write_text(assembly_preview_svg(report), encoding="utf-8")
         steps = stage / "assembly-steps.html"
         steps.write_text(assembly_steps_html(report), encoding="utf-8")
+        lineage_files = ()
+        if lineage_requested:
+            from zcad.generators.garden_lineage import write_lineage
+
+            lineage_files = write_lineage(
+                stage, report, lineage_runtime, lineage_document, lineage_parent
+            )
         report["artifacts"] = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in (step, stage / "layout.json", preview, steps)
+            for path in (step, stage / "layout.json", preview, steps, *lineage_files)
         }
         (stage / "report.json").write_text(json.dumps(report, indent=2) + "\n")
         # Exclusive reservation prevents overwriting even an empty existing directory.
@@ -168,8 +192,23 @@ def run_garden_assembly(arguments: list[str]) -> None:
     parser.add_argument(
         "--output", required=True, type=Path, help="New output directory"
     )
+    parser.add_argument("--lineage-runtime", type=Path, help="Frozen VLL-001.2 runtime")
+    parser.add_argument("--lineage-document", help="Persistent logical document UUID")
+    parser.add_argument("--lineage-parent", type=Path, help="Previous bound export")
     args = parser.parse_args(arguments)
-    report = export_garden_assembly(args.layout, args.output)
+    if any(
+        value is not None
+        for value in (args.lineage_runtime, args.lineage_document, args.lineage_parent)
+    ):
+        report = export_garden_assembly(
+            args.layout,
+            args.output,
+            lineage_runtime=args.lineage_runtime,
+            lineage_document=args.lineage_document,
+            lineage_parent=args.lineage_parent,
+        )
+    else:
+        report = export_garden_assembly(args.layout, args.output)
     print(json.dumps(report, indent=2))
 
 
