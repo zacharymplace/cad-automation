@@ -15,9 +15,10 @@ The core owns product-independent CAD infrastructure:
 - build metadata
 - STEP and STL export services
 
-The core follows semantic versioning. `zcad-core` is not on a package index, so
-`cad-automation` depends on the local checkout (`zcad-core @ file:///Users/zplace/dev/zcad-core`,
-as coffee-cad, mobi-gear and workspace-cad do). It needs `zcad-core` 0.10.0 or later, the first
+The core follows semantic versioning. `zcad-core` is not on a package index.
+`cad-automation` declares `zcad-core>=0.10.0`; its bootstrap explicitly selects a local editable checkout.
+Coffee CAD, Mobi Gear, and Workspace CAD are separate Core consumers and are unchanged by this correction.
+It needs `zcad-core` 0.10.0 or later, the first
 release with `zcad_core.validation.design_report`. The old `>=0.1.1,<0.2` range could not be
 installed from any index and no longer matched the code.
 
@@ -57,4 +58,4 @@ A different core checkout may be selected with:
 ZCAD_CORE_ROOT=/path/to/zcad-core ./scripts/bootstrap-dev.sh
 ```
 
-`zcad-core` is on GitHub (https://github.com/zacharymplace/zcad-core) but on no package index. A fresh machine clones it beside this repository and runs the bootstrap script, which installs both checkouts editable against zcad-core's `constraints.txt`. A Git URL dependency would install a second, non-editable copy of the core over the checkout being developed, so the `file://` reference stays. `python -m zcad.package_boundary` (a local CI gate) checks the reference, the core's minimum version, and that the core never imports `zcad`.
+`zcad-core` is on GitHub (https://github.com/zacharymplace/zcad-core) but on no package index. A fresh machine clones it beside this repository and runs the bootstrap script, which installs both checkouts editable against zcad-core's `constraints.txt`. The named version requirement avoids conflicting absolute URLs. The explicit editable core input is the local source selection; bootstrap checks both installed editable origins and actual import paths. `python -m zcad.package_boundary` checks the versioned requirement, the core's minimum version, and that the core never imports `zcad`.

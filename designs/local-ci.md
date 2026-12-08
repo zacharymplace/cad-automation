@@ -13,7 +13,7 @@ No dependencies are installed and no network or Git write operations are perform
 
 The gates run sequentially: formatting and lint over the whole automation
 repository (Ruff skips `designs/` and `evidence/`), the package boundary
-(`python -m zcad.package_boundary`: a `file://` core reference, zcad-core 0.10.0 or
+(`python -m zcad.package_boundary`: a portable versioned core requirement, zcad-core 0.10.0 or
 later, and no `zcad` import inside the core), full core tests, full automation
 tests, viewer verification, then the example catalog with its committed policy and
 the export catalog, both using the Prusa profile. Install the environment with

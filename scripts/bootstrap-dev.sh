@@ -37,10 +37,25 @@ fi
 # environment, and its dependency-lock tests expect that extra to be present.
 install -c "$constraints" -e "$core_root[dev,docs]" -e "$repository_root[dev]"
 
-"$venv_root/bin/python" - <<'PY'
+"$venv_root/bin/python" - "$repository_root" "$core_root" <<'PY'
+import sys
+from importlib.metadata import distribution
 import zcad
 import zcad_core
+from zcad.package_boundary import editable_checkout_problem, problems
 
+checks = problems()
+for dist, module, expected, package in (
+    ("zcad", zcad, sys.argv[1], "zcad"),
+    ("zcad-core", zcad_core, sys.argv[2], "zcad_core"),
+):
+    problem = editable_checkout_problem(distribution(dist), module, expected, package)
+    if problem:
+        checks.append(problem)
+if checks:
+    for check in checks:
+        print(check, file=sys.stderr)
+    raise SystemExit(1)
 print("zcad:", zcad.__file__)
 print("zcad_core:", zcad_core.__file__)
 PY

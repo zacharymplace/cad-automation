@@ -1,14 +1,20 @@
-"""The zcad / zcad-core contract: a file:// core reference, a new enough core,
-and no zcad imports inside the core."""
+"""The zcad / zcad-core contract: a portable minimum core requirement,
+a new enough core, and no zcad imports inside the core."""
 
 from zcad import package_boundary
-from zcad.package_boundary import core_version_ok, declared_core_reference, zcad_imports
+from zcad.package_boundary import (
+    core_version_ok,
+    declared_core_requirement,
+    zcad_imports,
+)
 
 
-def test_file_reference_is_required():
-    assert declared_core_reference(["zcad-core @ file:///somewhere/zcad-core"])
-    assert not declared_core_reference(["zcad-core>=0.10"])
-    assert not declared_core_reference(["cadquery>=2.8,<3"])
+def test_portable_version_requirement_is_required():
+    assert declared_core_requirement(["zcad-core>=0.10.0"])
+    assert not declared_core_requirement(["zcad-core @ file:///somewhere/zcad-core"])
+    assert not declared_core_requirement(["zcad-core>=0.9.7"])
+    assert not declared_core_requirement(["zcad-core"])
+    assert not declared_core_requirement(["cadquery>=2.8,<3"])
 
 
 def test_core_version_floor():
@@ -29,3 +35,34 @@ def test_zcad_imports_are_found_but_zcad_core_is_not(tmp_path):
 
 def test_installed_packages_meet_the_contract():
     assert package_boundary.problems() == []
+
+
+def test_editable_source_binding_rejects_wrong_checkout_and_noneditable(tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    from zcad.package_boundary import editable_checkout_problem
+
+    root = tmp_path / "chosen-core"
+    other = tmp_path / "other-core"
+    module = SimpleNamespace(__file__=str(root / "src/zcad_core/__init__.py"))
+
+    def dist(path, editable=True):
+        return SimpleNamespace(
+            read_text=lambda _: json.dumps(
+                {"url": path.as_uri(), "dir_info": {"editable": editable}}
+            )
+        )
+
+    assert editable_checkout_problem(dist(root), module, root, "zcad_core") is None
+    assert editable_checkout_problem(dist(other), module, root, "zcad_core")
+    assert editable_checkout_problem(dist(root, False), module, root, "zcad_core")
+    assert editable_checkout_problem(
+        dist(root),
+        SimpleNamespace(__file__=str(other / "src/zcad_core/__init__.py")),
+        root,
+        "zcad_core",
+    )
+    assert editable_checkout_problem(
+        SimpleNamespace(read_text=lambda _: None), module, root, "zcad_core"
+    )
